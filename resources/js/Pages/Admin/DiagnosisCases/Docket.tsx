@@ -16,6 +16,7 @@ type DiagnosisCase = {
     outcome: string | null;
     diagnosis_notes: string | null;
     diagnosis_fee_minor: number | null;
+    sales_rep_name: string | null;
     revealed_faults: RevealedFault[];
     created_at: string;
 };
@@ -43,6 +44,9 @@ export default function DiagnosisCaseDocket({ diagnosisCase, shop }: Props) {
                     <div className="text-right text-sm">
                         <div className="font-semibold">{shop?.name ?? 'Shop'}</div>
                         <div>{new Date(diagnosisCase.created_at).toLocaleString()}</div>
+                        {diagnosisCase.sales_rep_name && (
+                            <div className="text-xs text-admin-text2 mt-0.5">Your assistant is {diagnosisCase.sales_rep_name}</div>
+                        )}
                     </div>
                 </div>
 
