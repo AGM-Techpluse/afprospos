@@ -282,14 +282,17 @@
 
 /* AdminDetailRow label marquee — scrolls right-to-left on hover when text overflows */
 @keyframes detail-label-marquee {
-    0%   { transform: translateX(0); }
-    15%  { transform: translateX(0); }
-    85%  { transform: translateX(var(--marquee-offset, -50%)); }
-    100% { transform: translateX(var(--marquee-offset, -50%)); }
+    0%, 15%   { transform: translateX(0); }
+    85%, 100% { transform: translateX(var(--marquee-offset, 0px)); }
 }
 
-.detail-label-marquee:hover {
-    animation: detail-label-marquee 3.5s ease-in-out infinite;
+.detail-label-container:hover .detail-label-marquee--overflow {
+    display: block;
+    width: max-content;
+    max-width: none;
+    overflow: visible;
+    text-overflow: clip;
+    animation: detail-label-marquee 2.8s ease-in-out infinite alternate;
 }
 
 /* Cloudflare-inspired double-border card treatment (outer border + gap + inner border) */
@@ -298,7 +301,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .detail-label-marquee:hover {
+    .detail-label-container:hover .detail-label-marquee--overflow {
         animation: none;
     }
 }

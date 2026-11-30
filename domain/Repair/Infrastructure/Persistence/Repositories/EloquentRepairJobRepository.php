@@ -46,10 +46,14 @@ final class EloquentRepairJobRepository implements RepairJobRepository
             'device_lock_type' => $repairJob->deviceLockType(),
             'device_lock_value' => $repairJob->deviceLockValue(),
             'technician_staff_id' => $repairJob->technicianStaffId()?->value,
+            'sales_rep_staff_id' => $repairJob->salesRepStaffId()?->value,
+            'diagnosis_technician_staff_id' => $repairJob->diagnosisTechnicianStaffId()?->value,
             'labour_charge_minor' => $repairJob->labourCharge()?->minor,
             'repair_cost_minor' => $repairJob->repairCost()?->minor,
             'down_payment_required_minor' => $repairJob->downPaymentRequired()?->minor,
             'down_payment_deadline_at' => $repairJob->downPaymentDeadlineAt(),
+            'repair_deadline_at' => $repairJob->repairDeadlineAt(),
+            'deadline_notified_at' => $repairJob->deadlineNotifiedAt(),
             'repair_status' => $repairJob->status(),
             'financial_status' => $repairJob->financialStatus(),
             'estimated_collection_date' => $repairJob->estimatedCollectionDate(),
@@ -90,6 +94,19 @@ final class EloquentRepairJobRepository implements RepairJobRepository
             ->all();
     }
 
+    public function findElapsedDeadlineIds(int $limit): array
+    {
+        return RepairJobRecord::query()
+            ->whereNotNull('repair_deadline_at')
+            ->where('repair_deadline_at', '<=', Carbon::now())
+            ->whereNull('deadline_notified_at')
+            ->whereNotIn('repair_status', ['completed', 'unrepairable', 'cancelled', 'expired_cancelled'])
+            ->orderBy('repair_deadline_at')
+            ->limit($limit)
+            ->pluck('id')
+            ->all();
+    }
+
     private function toDomain(RepairJobRecord $record): RepairJob
     {
         return RepairJob::reconstitute(
@@ -118,6 +135,10 @@ final class EloquentRepairJobRepository implements RepairJobRepository
             $record->walk_in_phone,
             $record->walk_in_email,
             $record->device_model_id !== null ? new DeviceModelId($record->device_model_id) : null,
+            $record->sales_rep_staff_id !== null ? new StaffId($record->sales_rep_staff_id) : null,
+            $record->diagnosis_technician_staff_id !== null ? new StaffId($record->diagnosis_technician_staff_id) : null,
+            $record->repair_deadline_at?->toDateTimeImmutable(),
+            $record->deadline_notified_at?->toDateTimeImmutable(),
         );
     }
 }

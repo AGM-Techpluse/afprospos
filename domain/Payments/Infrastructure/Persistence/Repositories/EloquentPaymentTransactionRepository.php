@@ -80,6 +80,8 @@ final class EloquentPaymentTransactionRepository implements PaymentTransactionRe
             $record->dispute_opened_at?->toDateTimeImmutable(),
             $record->dispute_proof_reference,
             $record->dispute_resolved_by_staff_id !== null ? new StaffId($record->dispute_resolved_by_staff_id) : null,
+            $record->created_at?->toDateTimeImmutable(),
+            $record->updated_at?->toDateTimeImmutable(),
         );
     }
 }

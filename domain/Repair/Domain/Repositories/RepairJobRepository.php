@@ -25,6 +25,14 @@ interface RepairJobRepository
      */
     public function findExpirableAuthorizationIds(int $limit): array;
 
+    /**
+     * Open repair jobs whose turnaround deadline (`repair_deadline_at`) has
+     * passed and that have not yet dispatched a deadline-elapsed notification.
+     *
+     * @return int[]
+     */
+    public function findElapsedDeadlineIds(int $limit): array;
+
     /** diagnosis_case_id isn't on the RepairJob aggregate itself — a narrow read, not a full entity round-trip, for callers that only need the link back to the originating diagnosis case. */
     public function findDiagnosisCaseId(RepairJobId $id): ?int;
 }

@@ -9,6 +9,7 @@ use Carbon\CarbonImmutable;
 use Domain\Audit\Application\Contracts\AuditWriter;
 use Domain\Identity\Application\Contracts\CustomerDirectoryService;
 use Domain\Repair\Application\Commands\CreateRepairJobCommand;
+use Domain\Repair\Application\Queries\RepairDurationPolicyQuery;
 use Domain\Repair\Domain\Entities\RepairJob;
 use Domain\Repair\Domain\Events\RepairCreated;
 use Domain\Repair\Domain\Exceptions\WarehouseCannotTakeRepairs;
@@ -32,6 +33,7 @@ final class CreateRepairJobHandler
         private readonly RepairJobProblemTagRepository $jobProblemTags,
         private readonly ShopClassification $shops,
         private readonly CustomerDirectoryService $customerDirectory,
+        private readonly RepairDurationPolicyQuery $durationPolicy,
         private readonly AuditWriter $audit,
         private readonly Atomic $atomic,
     ) {}
@@ -48,6 +50,10 @@ final class CreateRepairJobHandler
         }
 
         return $this->atomic->run(function () use ($command): int {
+            $durationDays = $this->durationPolicy->current();
+            $repairDeadlineAt = $durationDays !== null ? CarbonImmutable::now()->addDays($durationDays) : null;
+            $salesRepId = $command->salesRepStaffId ?? $command->createdByStaffId;
+
             $job = RepairJob::intake(
                 new ShopId($command->shopId),
                 $command->customerId !== null ? new CustomerId($command->customerId) : null,
@@ -62,6 +68,10 @@ final class CreateRepairJobHandler
                 $command->walkInPhone,
                 $command->walkInEmail,
                 $command->deviceModelId !== null ? new DeviceModelId($command->deviceModelId) : null,
+                new StaffId($salesRepId),
+                $command->diagnosisTechnicianStaffId !== null ? new StaffId($command->diagnosisTechnicianStaffId) : null,
+                $command->technicianStaffId !== null ? new StaffId($command->technicianStaffId) : null,
+                $repairDeadlineAt,
             );
 
             $id = $this->repairJobs->save($job);

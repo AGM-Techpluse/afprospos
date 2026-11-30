@@ -41,6 +41,8 @@ final class PaymentTransaction
         private ?DateTimeImmutable $disputeOpenedAt,
         private ?string $disputeProofReference,
         private ?StaffId $disputeResolvedByStaffId,
+        private readonly ?DateTimeImmutable $createdAt = null,
+        private readonly ?DateTimeImmutable $updatedAt = null,
     ) {}
 
     public static function initiate(
@@ -67,8 +69,10 @@ final class PaymentTransaction
         ?DateTimeImmutable $disputeOpenedAt,
         ?string $disputeProofReference,
         ?StaffId $disputeResolvedByStaffId,
+        ?DateTimeImmutable $createdAt = null,
+        ?DateTimeImmutable $updatedAt = null,
     ): self {
-        return new self($id, $payableType, $payableId, $purpose, $method, $amount, $status, $providerReference, $confirmedByStaffId, $disputeOpenedAt, $disputeProofReference, $disputeResolvedByStaffId);
+        return new self($id, $payableType, $payableId, $purpose, $method, $amount, $status, $providerReference, $confirmedByStaffId, $disputeOpenedAt, $disputeProofReference, $disputeResolvedByStaffId, $createdAt, $updatedAt);
     }
 
     public function markPendingConfirmation(?string $providerReference): void
@@ -230,5 +234,15 @@ final class PaymentTransaction
     public function disputeResolvedByStaffId(): ?StaffId
     {
         return $this->disputeResolvedByStaffId;
+    }
+
+    public function createdAt(): ?DateTimeImmutable
+    {
+        return $this->createdAt;
+    }
+
+    public function updatedAt(): ?DateTimeImmutable
+    {
+        return $this->updatedAt;
     }
 }

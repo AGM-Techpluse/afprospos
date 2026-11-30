@@ -183,4 +183,54 @@ class DeviceCatalogWorkflowTest extends TestCase
         $response->assertForbidden();
         $this->assertDatabaseMissing('device_types', ['label' => 'Smartphones']);
     }
+
+    public function test_deleting_a_default_fault_cascades_to_cloned_model_copies(): void
+    {
+        $this->seed(RolePermissionSeeder::class);
+
+        $owner = StaffRecord::factory()->create();
+        $owner->assignRole('Shop Owner');
+        ShopRecord::factory()->create();
+
+        $typeId = DB::table('device_types')->insertGetId(['label' => 'Smartphones', 'icon' => 'phone', 'sort_order' => 0, 'created_at' => now(), 'updated_at' => now()]);
+        $brandId = DB::table('device_brands')->insertGetId(['device_type_id' => $typeId, 'name' => 'Apple', 'sort_order' => 0, 'created_at' => now(), 'updated_at' => now()]);
+        $modelId = DB::table('device_models')->insertGetId(['device_brand_id' => $brandId, 'name' => 'iPhone 15 Pro', 'sort_order' => 0, 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->actingAs($owner, 'staff')->post('/admin/settings/device-catalog/problem-tags', [
+            'device_type_id' => $typeId,
+            'label' => 'Screen',
+        ])->assertRedirect();
+
+        $defaultTagId = DB::table('device_problem_tags')
+            ->where('device_type_id', $typeId)
+            ->whereNull('device_model_id')
+            ->where('label', 'Screen')
+            ->value('id');
+
+        // Clone the default fault onto the model via bulk add, plus add a unique model fault.
+        $this->actingAs($owner, 'staff')->post('/admin/settings/device-catalog/problem-tags/bulk', [
+            'device_model_id' => $modelId,
+            'labels' => ['Screen', 'Face ID sensor'],
+            'starting_sort_order' => 0,
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('device_problem_tags', [
+            'device_model_id' => $modelId,
+            'source_tag_id' => $defaultTagId,
+            'label' => 'Screen',
+        ]);
+        $this->assertDatabaseHas('device_problem_tags', [
+            'device_model_id' => $modelId,
+            'source_tag_id' => null,
+            'label' => 'Face ID sensor',
+        ]);
+
+        // Deleting the default fault cascades to the cloned copy, leaving the model-unique fault intact.
+        $this->actingAs($owner, 'staff')->delete("/admin/settings/device-catalog/problem-tags/{$defaultTagId}")
+            ->assertRedirect();
+
+        $this->assertDatabaseMissing('device_problem_tags', ['id' => $defaultTagId]);
+        $this->assertDatabaseMissing('device_problem_tags', ['device_model_id' => $modelId, 'label' => 'Screen']);
+        $this->assertDatabaseHas('device_problem_tags', ['device_model_id' => $modelId, 'label' => 'Face ID sensor']);
+    }
 }

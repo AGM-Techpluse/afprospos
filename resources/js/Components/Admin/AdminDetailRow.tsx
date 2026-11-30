@@ -1,4 +1,4 @@
-import { ReactNode } from 'react';
+import { CSSProperties, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
 interface AdminDetailRowProps {
     label: string;
@@ -10,20 +10,45 @@ interface AdminDetailRowProps {
  *
  * Layout: [fixed 130px label] | [vertical divider] | [value, left-aligned]
  *
- * - Label column is capped at 130px. If the label text is wider than the
- *   column it scrolls as a CSS marquee on hover so the full text is readable
- *   without wrapping or clipping.
+ * - Label column is capped at 130px. At rest, overflowing labels truncate
+ *   with an ellipsis; on hover, the full untruncated text scrolls cleanly by
+ *   its exact overflow width so the hidden end of the label is readable.
  * - A 1px vertical divider separates the label from the value.
  * - Value is left-aligned and grows to fill the remaining space.
  * - Rows are separated by a horizontal bottom border (last row excluded).
  */
 export default function AdminDetailRow({ label, value }: AdminDetailRowProps) {
+    const containerRef = useRef<HTMLDivElement>(null);
+    const labelRef = useRef<HTMLSpanElement>(null);
+    const [overflowPx, setOverflowPx] = useState(0);
+
+    const measure = useCallback(() => {
+        const container = containerRef.current;
+        const el = labelRef.current;
+        if (!container || !el) return;
+        const delta = Math.max(0, Math.ceil(el.scrollWidth - container.clientWidth));
+        setOverflowPx(delta);
+    }, []);
+
+    useEffect(() => {
+        measure();
+    }, [label, measure]);
+
+    const hasOverflow = overflowPx > 0;
+    const marqueeStyle = hasOverflow
+        ? ({ '--marquee-offset': `-${overflowPx}px` } as CSSProperties)
+        : undefined;
+
     return (
         <div className="flex items-center py-2.5 border-b border-admin-border last:border-b-0">
             {/* Label column — fixed 130px, marquee on hover when text overflows */}
-            <div className="shrink-0 w-[130px] overflow-hidden">
+            <div ref={containerRef} className="detail-label-container shrink-0 w-[130px] overflow-hidden" onMouseEnter={measure}>
                 <span
-                    className="detail-label-marquee block text-sm text-admin-text2 whitespace-nowrap truncate"
+                    ref={labelRef}
+                    style={marqueeStyle}
+                    className={`block text-sm text-admin-text2 whitespace-nowrap truncate ${
+                        hasOverflow ? 'detail-label-marquee--overflow' : ''
+                    }`}
                     title={label}
                 >
                     {label}

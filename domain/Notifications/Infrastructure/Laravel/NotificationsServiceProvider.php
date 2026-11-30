@@ -16,6 +16,7 @@ use Domain\Notifications\Infrastructure\Channels\Sms\UnconfiguredSmsChannel;
 use Domain\Notifications\Infrastructure\Channels\WhatsApp\UnconfiguredWhatsAppChannel;
 use Domain\Notifications\Infrastructure\Persistence\Repositories\EloquentNotificationEventRepository;
 use Domain\Repair\Domain\Events\RepairCompleted;
+use Domain\Repair\Domain\Events\RepairDeadlineElapsed;
 use Domain\Repair\Domain\Events\RepairDownPaymentApprovalRequested;
 use Domain\Repair\Domain\Events\RepairPaymentApprovalRequested;
 use Domain\Repair\Domain\Events\RepairReadyForCollection;
@@ -55,6 +56,7 @@ final class NotificationsServiceProvider extends ServiceProvider
         Event::listen(RepairReadyForCollection::class, Listeners\OnRepairReadyForCollection::class);
         Event::listen(RepairPaymentApprovalRequested::class, Listeners\OnRepairPaymentApprovalRequested::class);
         Event::listen(RepairDownPaymentApprovalRequested::class, Listeners\OnRepairDownPaymentApprovalRequested::class);
+        Event::listen(RepairDeadlineElapsed::class, Listeners\OnRepairDeadlineElapsed::class);
         Event::listen(SupplementalQuoteRequested::class, Listeners\OnSupplementalQuoteRequested::class);
         Event::listen(WarrantyClaimSubmitted::class, Listeners\OnWarrantyClaimSubmitted::class);
         Event::listen(WarrantyClaimResolved::class, Listeners\OnWarrantyClaimResolved::class);

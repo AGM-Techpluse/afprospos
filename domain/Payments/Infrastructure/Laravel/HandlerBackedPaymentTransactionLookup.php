@@ -66,7 +66,7 @@ final class HandlerBackedPaymentTransactionLookup implements PaymentTransactionL
         ], $matching);
     }
 
-    /** @return array{id: int, status: string, method: string, amount_minor: int, provider_reference: ?string} */
+    /** @return array{id: int, status: string, method: string, amount_minor: int, provider_reference: ?string, created_at: ?string, updated_at: ?string} */
     private function toArray(PaymentTransaction $latest): array
     {
         return [
@@ -75,6 +75,8 @@ final class HandlerBackedPaymentTransactionLookup implements PaymentTransactionL
             'method' => $latest->method()->value,
             'amount_minor' => $latest->amount()->minor,
             'provider_reference' => $latest->providerReference(),
+            'created_at' => $latest->createdAt()?->format(DATE_ATOM),
+            'updated_at' => $latest->updatedAt()?->format(DATE_ATOM),
         ];
     }
 }

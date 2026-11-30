@@ -46,7 +46,8 @@ final class BulkAddDeviceProblemTagsHandler
                     continue;
                 }
 
-                $tag = DeviceProblemTag::create($deviceTypeId, $deviceModelId, $label, $sortOrder);
+                $sourceTag = $this->problemTags->findByScopeAndLabel($deviceTypeId, null, $label);
+                $tag = DeviceProblemTag::create($deviceTypeId, $deviceModelId, $label, $sortOrder, sourceTagId: $sourceTag?->id());
                 $id = $this->problemTags->save($tag);
                 $created[] = ['id' => $id->value, 'label' => $label];
                 $sortOrder++;

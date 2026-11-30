@@ -24,6 +24,7 @@ use Domain\Repair\Infrastructure\Persistence\Eloquent\RepairJobRecord;
 use Domain\Repair\Infrastructure\Persistence\Eloquent\RepairPartReservationRecord;
 use Domain\Repair\Infrastructure\Persistence\Eloquent\RepairPaymentApprovalRecord;
 use Domain\Repair\Infrastructure\Persistence\Eloquent\RepairSupplementalQuoteRecord;
+use Domain\Shared\Infrastructure\Persistence\Eloquent\StaffRecord;
 use Illuminate\Support\Facades\Storage;
 
 /** Full detail: job + diagnoses + part reservations + linked collection case (via Collection's published CollectionCaseLookup contract, never its Eloquent directly — CPNC §4.2). */
@@ -55,7 +56,10 @@ final class RepairJobDetailQuery
             return null;
         }
 
-        $canViewDeviceLock = $viewerIsOwner || ($viewingStaffId !== null && $viewingStaffId === $job->technician_staff_id);
+        $diagnosisCase = $job->diagnosis_case_id !== null ? DiagnosisCaseRecord::query()->find($job->diagnosis_case_id) : null;
+        $diagnosisTechnicianStaffId = $job->diagnosis_technician_staff_id ?? $diagnosisCase?->diagnosis_technician_staff_id;
+        $salesRepStaffId = $job->sales_rep_staff_id ?? $diagnosisCase?->created_by_staff_id;
+        $canViewDeviceLock = $viewerIsOwner || ($viewingStaffId !== null && ($viewingStaffId === $job->technician_staff_id || $viewingStaffId === $diagnosisTechnicianStaffId));
 
         $diagnoses = RepairDiagnosisRecord::query()
             ->where('repair_job_id', $repairJobId)
@@ -143,6 +147,10 @@ final class RepairJobDetailQuery
             ? $job->repair_cost_minor + $approvedSupplementalMinor + ($diagnosisFee['outstanding_minor'] ?? 0)
             : null;
         $downPaymentPaidMinor = $this->confirmedPaymentMinor($repairJobId, 'repair_down_payment');
+        $downPaymentPaidAt = $this->confirmedPaymentAt($repairJobId, 'repair_down_payment');
+        $downPaymentRequiredAt = $job->down_payment_required_minor !== null && $job->down_payment_required_minor > 0
+            ? $this->downPaymentRequiredAt($repairJobId)
+            : null;
         $finalPaymentPaidMinor = $this->confirmedPaymentMinor($repairJobId, 'repair_final_payment');
         $finalPaymentMethod = $this->confirmedPaymentMethod($repairJobId, 'repair_final_payment');
         $outstandingBalanceMinor = $quoteTotalMinor !== null ? max(0, $quoteTotalMinor - $downPaymentPaidMinor - $finalPaymentPaidMinor) : null;
@@ -165,7 +173,15 @@ final class RepairJobDetailQuery
             ->map(static fn (RepairJobProblemTagRecord $tag): array => ['id' => $tag->id, 'label' => $tag->label_snapshot, 'common_component_id' => $tag->common_component_id])
             ->all();
 
-        $diagnosisCase = $job->diagnosis_case_id !== null ? DiagnosisCaseRecord::query()->find($job->diagnosis_case_id) : null;
+        $staffIds = array_values(array_unique(array_filter([
+            $job->technician_staff_id,
+            $diagnosisTechnicianStaffId,
+            $salesRepStaffId,
+        ])));
+        $staffNames = $staffIds !== []
+            ? StaffRecord::query()->whereIn('id', $staffIds)->pluck('name', 'id')
+            : collect();
+
         $revealedFaults = $diagnosisCase !== null
             ? DiagnosisCaseFaultRecord::query()
                 ->where('diagnosis_case_id', $diagnosisCase->id)
@@ -216,15 +232,24 @@ final class RepairJobDetailQuery
             'device_lock_visible_to_you' => $canViewDeviceLock,
             'problem_tags' => $problemTags,
             'technician_staff_id' => $job->technician_staff_id,
+            'repair_technician_name' => $job->technician_staff_id !== null ? ($staffNames[$job->technician_staff_id] ?? null) : null,
+            'diagnosis_technician_staff_id' => $diagnosisTechnicianStaffId,
+            'diagnosis_technician_name' => $diagnosisTechnicianStaffId !== null ? ($staffNames[$diagnosisTechnicianStaffId] ?? null) : null,
+            'sales_rep_staff_id' => $salesRepStaffId,
+            'sales_rep_name' => $salesRepStaffId !== null ? ($staffNames[$salesRepStaffId] ?? null) : null,
             'labour_charge_minor' => $job->labour_charge_minor,
             'repair_cost_minor' => $job->repair_cost_minor,
             'quote_total_minor' => $quoteTotalMinor,
             'down_payment_required_minor' => $job->down_payment_required_minor,
+            'down_payment_required_at' => $downPaymentRequiredAt,
             'down_payment_paid_minor' => $downPaymentPaidMinor,
+            'down_payment_paid_at' => $downPaymentPaidAt,
             'final_payment_paid_minor' => $finalPaymentPaidMinor,
             'final_payment_method' => $finalPaymentMethod,
             'outstanding_balance_minor' => $outstandingBalanceMinor,
             'down_payment_deadline_at' => $job->down_payment_deadline_at?->toIso8601String(),
+            'repair_deadline_at' => $job->repair_deadline_at?->toIso8601String(),
+            'deadline_notified_at' => $job->deadline_notified_at?->toIso8601String(),
             'repair_status' => $job->repair_status,
             'financial_status' => $job->financial_status,
             'estimated_collection_date' => $job->estimated_collection_date?->toDateString(),
@@ -331,6 +356,30 @@ final class RepairJobDetailQuery
         }
 
         return $transaction['method'] ?? null;
+    }
+
+    private function confirmedPaymentAt(int $repairJobId, string $purpose): ?string
+    {
+        $transaction = $this->payments->latestTransactionForPurpose('repair_job', $repairJobId, $purpose);
+
+        if ($transaction === null || $transaction['status'] !== 'confirmed') {
+            return null;
+        }
+
+        return $transaction['updated_at'] ?? $transaction['created_at'] ?? null;
+    }
+
+    private function downPaymentRequiredAt(int $repairJobId): ?string
+    {
+        $createdAt = AuditLogRecord::query()
+            ->where('module', 'Repair')
+            ->where('event_type', 'RepairAuthorized')
+            ->where('subject_type', 'repair_job')
+            ->where('subject_id', $repairJobId)
+            ->latest('id')
+            ->value('created_at');
+
+        return $createdAt?->toIso8601String();
     }
 
     /** @return array{service_charge_minor: int|null, refund_due_minor: int|null} */

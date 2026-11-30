@@ -14,6 +14,7 @@ const TITLES: Record<string, string> = {
     RepairPaymentApprovalRequested: 'Repair payment awaiting your approval',
     RepairDownPaymentApprovalRequested: 'Repair down payment awaiting your approval',
     SupplementalQuoteRequested: 'Supplemental quote awaiting your approval',
+    RepairDeadlineElapsed: 'Repair timeline has elapsed',
 };
 
 const BODIES: Record<string, string> = {
@@ -21,6 +22,7 @@ const BODIES: Record<string, string> = {
     RepairPaymentApprovalRequested: 'A payment recording request needs your approval.',
     RepairDownPaymentApprovalRequested: 'Frontdesk recorded a down payment — it needs your approval.',
     SupplementalQuoteRequested: "A technician flagged cost beyond the original quote — it needs your approval before it's added to the balance.",
+    RepairDeadlineElapsed: 'This repair has exceeded its configured turnaround period. Review it or cancel with reason expired.',
 };
 
 const LINKS: Record<string, (notification: NotificationRow) => string> = {
@@ -28,6 +30,7 @@ const LINKS: Record<string, (notification: NotificationRow) => string> = {
     RepairPaymentApprovalRequested: (n) => `/admin/repairs/${n.source_id}`,
     RepairDownPaymentApprovalRequested: (n) => `/admin/repairs/${n.source_id}`,
     SupplementalQuoteRequested: (n) => `/admin/repairs/${n.source_id}`,
+    RepairDeadlineElapsed: (n) => `/admin/repairs/${n.source_id}?prompt_cancel=expired`,
 };
 
 export function titleFor(notification: NotificationRow): string {

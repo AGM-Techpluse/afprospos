@@ -29,6 +29,8 @@ type DiagnosisCase = {
     device_lock_value: string | null;
     reported_issue: string | null;
     diagnosis_technician_staff_id: number | null;
+    created_by_staff_id: number | null;
+    sales_rep_name: string | null;
     status: string;
     outcome: string | null;
     diagnosis_notes: string | null;
@@ -67,6 +69,7 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 export default function DiagnosisCaseShow({ diagnosisCase, shop, technicians, relatedRepairs }: Props) {
     const [technicianId, setTechnicianId] = useState(diagnosisCase.diagnosis_technician_staff_id?.toString() ?? '');
     const [assignedTechnicianId, setAssignedTechnicianId] = useState(diagnosisCase.diagnosis_technician_staff_id?.toString() ?? '');
+    const [repairTechnicianId, setRepairTechnicianId] = useState(diagnosisCase.diagnosis_technician_staff_id?.toString() ?? '');
     const [customFault, setCustomFault] = useState('');
     const [addingCustomFault, setAddingCustomFault] = useState(false);
     const [diagnosisSaved, setDiagnosisSaved] = useState(false);
@@ -92,6 +95,7 @@ export default function DiagnosisCaseShow({ diagnosisCase, shop, technicians, re
     useEffect(() => {
         setAssignedTechnicianId(diagnosisCase.diagnosis_technician_staff_id?.toString() ?? '');
         setTechnicianId(diagnosisCase.diagnosis_technician_staff_id?.toString() ?? '');
+        setRepairTechnicianId(diagnosisCase.diagnosis_technician_staff_id?.toString() ?? '');
     }, [diagnosisCase.diagnosis_technician_staff_id]);
 
     function assignTechnician(e: FormEvent) {
@@ -192,7 +196,10 @@ export default function DiagnosisCaseShow({ diagnosisCase, shop, technicians, re
 
         router.post(
             `/admin/repairs/diagnosis-cases/${diagnosisCase.id}/repairs`,
-            { fault_ids: diagnosisCase.revealed_faults.map((fault) => fault.id) },
+            {
+                fault_ids: diagnosisCase.revealed_faults.map((fault) => fault.id),
+                repair_technician_staff_id: repairTechnicianId !== '' ? Number(repairTechnicianId) : null,
+            },
         );
     }
 
@@ -279,6 +286,20 @@ export default function DiagnosisCaseShow({ diagnosisCase, shop, technicians, re
                                 An open repair work order already exists: {openRepair.display_label} ({openRepair.status.replace(/_/g, ' ')}).
                             </p>
                         )}
+                        {!openRepair && diagnosisCase.status !== 'received' && (
+                            <AdminSelect
+                                label="Repair technician (for the work order)"
+                                value={repairTechnicianId}
+                                onChange={(e) => setRepairTechnicianId(e.target.value)}
+                            >
+                                <option value="">Unassigned (pick later)</option>
+                                {technicians.map((technician) => (
+                                    <option key={technician.id} value={technician.id}>
+                                        {technician.name}
+                                    </option>
+                                ))}
+                            </AdminSelect>
+                        )}
                         <AdminButton onClick={createRepair} disabled={diagnosisCase.status === 'received'}>
                             {openRepair ? 'Open existing repair work' : hasCompletedRepair ? 'Open new repair work for this diagnosis' : 'Create repair from diagnosis'}
                         </AdminButton>
@@ -315,6 +336,7 @@ export default function DiagnosisCaseShow({ diagnosisCase, shop, technicians, re
                     <Row label="Shop" value={shop?.name ?? 'Unknown shop'} />
                     <Row label="Device" value={`${diagnosisCase.device_make} ${diagnosisCase.device_model}`} />
                     <Row label="IMEI / serial" value={diagnosisCase.device_imei_serial ?? 'Not recorded'} />
+                    <Row label="Sales rep" value={diagnosisCase.sales_rep_name ?? 'Not recorded'} />
                     <Row label="Diagnosis technician" value={assignedTechnicianName} />
                     <Row label="Device lock" value={!diagnosisCase.device_lock_present ? 'None set' : diagnosisCase.device_lock_visible_to_you ? diagnosisCase.device_lock_value : 'Set - hidden from you'} />
                     <Row

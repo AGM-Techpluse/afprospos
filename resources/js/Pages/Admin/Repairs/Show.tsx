@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { Head, router, usePage, usePoll } from '@inertiajs/react';
 import { useConfirm } from '../../../hooks/useConfirm';
 import AdminShell from '../../../Components/Admin/AdminShell';
@@ -41,6 +41,11 @@ type RepairDetail = {
     problem_tags: { id: number; label: string }[];
     photos: RepairPhoto[];
     technician_staff_id: number | null;
+    repair_technician_name: string | null;
+    diagnosis_technician_staff_id: number | null;
+    diagnosis_technician_name: string | null;
+    sales_rep_staff_id: number | null;
+    sales_rep_name: string | null;
     labour_charge_minor: number | null;
     repair_cost_minor: number | null;
     diagnosis_fee: {
@@ -60,10 +65,14 @@ type RepairDetail = {
     fixed_faults: { id: number; diagnosis_case_fault_id: number | null; device_problem_tag_id: number | null; common_component_id: number | null; label: string; notes: string | null; commission_amount_minor: number | null }[];
     part_reservations: PartReservationRow[];
     down_payment_required_minor: number | null;
+    down_payment_required_at: string | null;
     down_payment_paid_minor: number;
+    down_payment_paid_at: string | null;
     final_payment_paid_minor: number;
     outstanding_balance_minor: number | null;
     down_payment_deadline_at: string | null;
+    repair_deadline_at: string | null;
+    deadline_notified_at: string | null;
     failure_service_charge_minor: number | null;
     failure_refund_due_minor: number | null;
     repair_status: string;
@@ -312,6 +321,39 @@ export default function RepairShow({ repair, shop, technicians, canApprovePaymen
         }
     }
 
+    async function cancelAsExpired() {
+        setCancelReason('expired');
+        const confirmed = await confirm({
+            kind: 'danger',
+            title: 'Cancel expired repair?',
+            body: 'The repair timeline has elapsed. Any reserved parts will return to stock and the repair will be cancelled with reason "expired".',
+            confirmLabel: 'Cancel as expired',
+        });
+
+        if (confirmed) {
+            post(`/admin/repairs/${repair.id}/cancel`, { reason: 'expired' });
+        }
+    }
+
+    const isCancellable = ['awaiting_authorization', 'payment_overdue', 'awaiting_parts', 'in_progress', 'qc_pending', 'failed_requires_resolution'].includes(
+        repair.repair_status,
+    );
+    const isTimelineElapsed = Boolean(
+        repair.repair_deadline_at &&
+            new Date(repair.repair_deadline_at) <= new Date() &&
+            !['completed', 'unrepairable', 'cancelled', 'expired_cancelled'].includes(repair.repair_status),
+    );
+
+    useEffect(() => {
+        if (!isCancellable) return;
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('prompt_cancel') === 'expired') {
+            cancelAsExpired();
+        }
+        // Only run on initial mount when navigating from the deadline notification link.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
     /** A separate payment for the diagnosis. It is not part of the repair quote and does not change the repair. */
     function requestDiagnosisFee(e: FormEvent) {
         e.preventDefault();
@@ -387,7 +429,7 @@ export default function RepairShow({ repair, shop, technicians, canApprovePaymen
     const assignTechnicianBlock = !CLOSED_STATUSES.includes(repair.repair_status) && !['received', 'diagnosing', 'qc_pending', 'handover'].includes(repair.repair_status) && (
         <form onSubmit={assignTechnician} className="flex flex-col gap-2 border-b border-admin-border pb-3 mb-1">
             <AdminSelect
-                label={repair.technician_staff_id ? 'Reassign technician' : 'Assign technician'}
+                label={repair.technician_staff_id ? 'Reassign repair technician' : 'Assign repair technician'}
                 value={technicianId}
                 onChange={(e) => setTechnicianId(e.target.value)}
             >
@@ -455,16 +497,23 @@ export default function RepairShow({ repair, shop, technicians, canApprovePaymen
         </form>
     );
 
-    const cancelBlock = ['awaiting_authorization', 'payment_overdue', 'awaiting_parts', 'in_progress', 'qc_pending', 'failed_requires_resolution'].includes(
-        repair.repair_status,
-    ) && (
+    const cancelBlock = isCancellable && (
         <div className="flex flex-col gap-2 border-t border-admin-border pt-3">
-            <label className="text-xs font-semibold text-admin-text">Cancel repair — reason</label>
+            <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-admin-text">Cancel repair — reason</label>
+                <button
+                    type="button"
+                    onClick={() => setCancelReason('expired')}
+                    className="text-[11px] font-semibold text-admin-blue hover:underline"
+                >
+                    Use &ldquo;expired&rdquo;
+                </button>
+            </div>
             <textarea
                 value={cancelReason}
                 onChange={(e) => setCancelReason(e.target.value)}
                 rows={2}
-                placeholder="e.g. customer declined the quote"
+                placeholder="e.g. expired or customer declined the quote"
                 className="w-full border border-admin-border-strong rounded-admin-button px-2 py-1.5 text-xs"
             />
             <AdminButton variant="danger" onClick={cancelRepair} disabled={processing || cancelReason.trim() === ''}>
@@ -602,8 +651,29 @@ export default function RepairShow({ repair, shop, technicians, canApprovePaymen
                     </div>
 
                     <AdminDetailRow
-                        label="Technician"
-                        value={repair.technician_staff_id ? (assignedTechnicianName ?? 'Assigned technician') : 'Unassigned'}
+                        label="Sales rep"
+                        value={repair.sales_rep_name ?? 'Not recorded'}
+                    />
+                    <AdminDetailRow
+                        label="Diagnosis technician"
+                        value={repair.diagnosis_technician_name ?? 'Unassigned'}
+                    />
+                    <AdminDetailRow
+                        label="Repair technician"
+                        value={repair.repair_technician_name ?? assignedTechnicianName ?? 'Unassigned'}
+                    />
+                    <AdminDetailRow
+                        label="Repair deadline"
+                        value={
+                            repair.repair_deadline_at ? (
+                                <span className="inline-flex flex-wrap items-center gap-2">
+                                    <span>{new Date(repair.repair_deadline_at).toLocaleString()}</span>
+                                    {isTimelineElapsed && <AdminBadge status="danger">Overdue</AdminBadge>}
+                                </span>
+                            ) : (
+                                <span className="text-admin-text3">No timer set</span>
+                            )
+                        }
                     />
                     <AdminDetailRow label="Received" value={new Date(repair.created_at).toLocaleString()} />
                     {repair.diagnosis_case && (
@@ -674,10 +744,35 @@ export default function RepairShow({ repair, shop, technicians, canApprovePaymen
                     />
                     <AdminDetailRow
                         label="Down payment required"
-                        value={repair.down_payment_required_minor !== null ? formatNaira(repair.down_payment_required_minor) : '—'}
+                        value={
+                            repair.down_payment_required_minor !== null ? (
+                                <span className="inline-flex flex-wrap items-center gap-x-2">
+                                    <span>{formatNaira(repair.down_payment_required_minor)}</span>
+                                    {repair.down_payment_required_at && (
+                                        <span className="text-xs font-normal text-admin-text3">
+                                            · {new Date(repair.down_payment_required_at).toLocaleString()}
+                                        </span>
+                                    )}
+                                </span>
+                            ) : (
+                                '—'
+                            )
+                        }
                     />
                     {repair.down_payment_paid_minor > 0 && (
-                        <AdminDetailRow label="Down payment paid" value={formatNaira(repair.down_payment_paid_minor)} />
+                        <AdminDetailRow
+                            label="Down payment paid"
+                            value={
+                                <span className="inline-flex flex-wrap items-center gap-x-2">
+                                    <span>{formatNaira(repair.down_payment_paid_minor)}</span>
+                                    {repair.down_payment_paid_at && (
+                                        <span className="text-xs font-normal text-admin-text3">
+                                            · {new Date(repair.down_payment_paid_at).toLocaleString()}
+                                        </span>
+                                    )}
+                                </span>
+                            }
+                        />
                     )}
                     {repair.down_payment_required_minor !== null && repair.down_payment_required_minor > repair.down_payment_paid_minor && repair.down_payment_paid_minor > 0 && (
                         <AdminDetailRow label="Down payment remaining" value={formatNaira(repair.down_payment_required_minor - repair.down_payment_paid_minor)} />
@@ -822,6 +917,17 @@ export default function RepairShow({ repair, shop, technicians, canApprovePaymen
                 <div className="order-1 lg:order-2 lg:sticky lg:top-[calc(var(--a-topbar-height)+1.5rem)]">
                 <AdminSectionCard title="Actions">
                 <div className="p-6 flex flex-col gap-2">
+                    {isTimelineElapsed && isCancellable && (
+                        <div className="rounded-admin-card border border-admin-red/40 bg-admin-red-soft p-3 mb-2 flex flex-col gap-2">
+                            <span className="text-xs font-semibold text-admin-red">Repair timeline elapsed</span>
+                            <span className="text-xs text-admin-text2">
+                                The configured repair period ended on {new Date(repair.repair_deadline_at!).toLocaleDateString()}. You can cancel this repair with reason &ldquo;expired&rdquo;.
+                            </span>
+                            <AdminButton type="button" variant="danger" size="sm" isLoading={processing} onClick={cancelAsExpired}>
+                                Cancel as expired
+                            </AdminButton>
+                        </div>
+                    )}
 
                     {hasMoreActions && (
                         <>

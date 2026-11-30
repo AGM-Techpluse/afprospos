@@ -28,6 +28,12 @@ Schedule::call(fn () => Artisan::call('afprospos:repairs:expire-authorizations')
     ->everyFifteenMinutes()
     ->withoutOverlapping();
 
+// Repair turnaround timers are day-scale — checking every 15 minutes notifies staff promptly once elapsed.
+Schedule::call(fn () => Artisan::call('afprospos:repairs:notify-elapsed-deadlines'))
+    ->name('afprospos:repairs:notify-elapsed-deadlines')
+    ->everyFifteenMinutes()
+    ->withoutOverlapping();
+
 // Collection deadlines/storage fees are a flat daily-rate model — one run per day is enough.
 Schedule::call(fn () => Artisan::call('afprospos:collection:process-deadlines'))
     ->name('afprospos:collection:process-deadlines')

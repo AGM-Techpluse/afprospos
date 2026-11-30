@@ -53,12 +53,16 @@ final class RepairJob
         private ?string $resolutionNotes,
         private ?Money $failureServiceCharge,
         private ?Money $failureRefundDue,
+        private ?StaffId $salesRepStaffId = null,
+        private ?StaffId $diagnosisTechnicianStaffId = null,
+        private ?DateTimeImmutable $repairDeadlineAt = null,
+        private ?DateTimeImmutable $deadlineNotifiedAt = null,
     ) {}
 
     /** @param  'none'|'code'|'pattern'  $deviceLockType */
-    public static function intake(ShopId $shopId, ?CustomerId $customerId, string $deviceMake, string $deviceModel, ?Money $labourCharge = null, ?string $reportedIssue = null, ?string $deviceImeiSerial = null, string $deviceLockType = 'none', ?string $deviceLockValue = null, ?string $walkInName = null, ?string $walkInPhone = null, ?string $walkInEmail = null, ?DeviceModelId $deviceModelId = null): self
+    public static function intake(ShopId $shopId, ?CustomerId $customerId, string $deviceMake, string $deviceModel, ?Money $labourCharge = null, ?string $reportedIssue = null, ?string $deviceImeiSerial = null, string $deviceLockType = 'none', ?string $deviceLockValue = null, ?string $walkInName = null, ?string $walkInPhone = null, ?string $walkInEmail = null, ?DeviceModelId $deviceModelId = null, ?StaffId $salesRepStaffId = null, ?StaffId $diagnosisTechnicianStaffId = null, ?StaffId $technicianStaffId = null, ?DateTimeImmutable $repairDeadlineAt = null): self
     {
-        return new self(null, $shopId, $customerId, $walkInName, $walkInPhone, $walkInEmail, $deviceMake, $deviceModel, $deviceModelId, $reportedIssue, $deviceImeiSerial, $deviceLockType, $deviceLockValue, null, $labourCharge, null, null, null, 'received', 'unpaid', null, null, null, null, null);
+        return new self(null, $shopId, $customerId, $walkInName, $walkInPhone, $walkInEmail, $deviceMake, $deviceModel, $deviceModelId, $reportedIssue, $deviceImeiSerial, $deviceLockType, $deviceLockValue, $technicianStaffId, $labourCharge, null, null, null, 'received', 'unpaid', null, null, null, null, null, $salesRepStaffId, $diagnosisTechnicianStaffId, $repairDeadlineAt, null);
     }
 
     public static function reconstitute(
@@ -87,8 +91,12 @@ final class RepairJob
         ?string $walkInPhone = null,
         ?string $walkInEmail = null,
         ?DeviceModelId $deviceModelId = null,
+        ?StaffId $salesRepStaffId = null,
+        ?StaffId $diagnosisTechnicianStaffId = null,
+        ?DateTimeImmutable $repairDeadlineAt = null,
+        ?DateTimeImmutable $deadlineNotifiedAt = null,
     ): self {
-        return new self($id, $shopId, $customerId, $walkInName, $walkInPhone, $walkInEmail, $deviceMake, $deviceModel, $deviceModelId, $reportedIssue, $deviceImeiSerial, $deviceLockType, $deviceLockValue, $technicianStaffId, $labourCharge, $repairCost, $downPaymentRequired, $downPaymentDeadlineAt, $status, $financialStatus, $estimatedCollectionDate, $unrepairableSettlementState, $resolutionNotes, $failureServiceCharge, $failureRefundDue);
+        return new self($id, $shopId, $customerId, $walkInName, $walkInPhone, $walkInEmail, $deviceMake, $deviceModel, $deviceModelId, $reportedIssue, $deviceImeiSerial, $deviceLockType, $deviceLockValue, $technicianStaffId, $labourCharge, $repairCost, $downPaymentRequired, $downPaymentDeadlineAt, $status, $financialStatus, $estimatedCollectionDate, $unrepairableSettlementState, $resolutionNotes, $failureServiceCharge, $failureRefundDue, $salesRepStaffId, $diagnosisTechnicianStaffId, $repairDeadlineAt, $deadlineNotifiedAt);
     }
 
     /** Staff have saved the diagnosis and send it for the manager to quote and authorize. */
@@ -337,6 +345,16 @@ final class RepairJob
         $this->estimatedCollectionDate = $date;
     }
 
+    public function markDeadlineNotified(DateTimeImmutable $notifiedAt): void
+    {
+        $this->deadlineNotifiedAt = $notifiedAt;
+    }
+
+    public function isTerminal(): bool
+    {
+        return in_array($this->status, ['completed', 'unrepairable', 'cancelled', 'expired_cancelled'], true);
+    }
+
     /**
      * @param  'none'|'code'|'pattern'  $type
      *
@@ -440,6 +458,26 @@ final class RepairJob
     public function technicianStaffId(): ?StaffId
     {
         return $this->technicianStaffId;
+    }
+
+    public function salesRepStaffId(): ?StaffId
+    {
+        return $this->salesRepStaffId;
+    }
+
+    public function diagnosisTechnicianStaffId(): ?StaffId
+    {
+        return $this->diagnosisTechnicianStaffId;
+    }
+
+    public function repairDeadlineAt(): ?DateTimeImmutable
+    {
+        return $this->repairDeadlineAt;
+    }
+
+    public function deadlineNotifiedAt(): ?DateTimeImmutable
+    {
+        return $this->deadlineNotifiedAt;
     }
 
     public function labourCharge(): ?Money

@@ -25,16 +25,17 @@ final class DeviceProblemTag
         private string $label,
         private int $sortOrder,
         private ?int $commissionAmountMinor = null,
+        private readonly ?DeviceProblemTagId $sourceTagId = null,
     ) {}
 
-    public static function create(DeviceTypeId $deviceTypeId, ?DeviceModelId $deviceModelId, string $label, int $sortOrder, ?int $commissionAmountMinor = null): self
+    public static function create(DeviceTypeId $deviceTypeId, ?DeviceModelId $deviceModelId, string $label, int $sortOrder, ?int $commissionAmountMinor = null, ?DeviceProblemTagId $sourceTagId = null): self
     {
-        return new self(null, $deviceTypeId, $deviceModelId, $label, $sortOrder, $commissionAmountMinor);
+        return new self(null, $deviceTypeId, $deviceModelId, $label, $sortOrder, $commissionAmountMinor, $sourceTagId);
     }
 
-    public static function reconstitute(DeviceProblemTagId $id, DeviceTypeId $deviceTypeId, ?DeviceModelId $deviceModelId, string $label, int $sortOrder, ?int $commissionAmountMinor = null): self
+    public static function reconstitute(DeviceProblemTagId $id, DeviceTypeId $deviceTypeId, ?DeviceModelId $deviceModelId, string $label, int $sortOrder, ?int $commissionAmountMinor = null, ?DeviceProblemTagId $sourceTagId = null): self
     {
-        return new self($id, $deviceTypeId, $deviceModelId, $label, $sortOrder, $commissionAmountMinor);
+        return new self($id, $deviceTypeId, $deviceModelId, $label, $sortOrder, $commissionAmountMinor, $sourceTagId);
     }
 
     public function rename(string $label): void
@@ -66,6 +67,11 @@ final class DeviceProblemTag
     public function deviceModelId(): ?DeviceModelId
     {
         return $this->deviceModelId;
+    }
+
+    public function sourceTagId(): ?DeviceProblemTagId
+    {
+        return $this->sourceTagId;
     }
 
     public function label(): string

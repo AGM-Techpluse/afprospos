@@ -23,6 +23,7 @@ final class EloquentDeviceProblemTagRepository implements DeviceProblemTagReposi
         $attributes = [
             'device_type_id' => $tag->deviceTypeId()->value,
             'device_model_id' => $tag->deviceModelId()?->value,
+            'source_tag_id' => $tag->sourceTagId()?->value,
             'label' => $tag->label(),
             'sort_order' => $tag->sortOrder(),
             'commission_amount_minor' => $tag->commissionAmountMinor(),
@@ -67,6 +68,7 @@ final class EloquentDeviceProblemTagRepository implements DeviceProblemTagReposi
             $record->label,
             $record->sort_order,
             $record->commission_amount_minor,
+            $record->source_tag_id !== null ? new DeviceProblemTagId($record->source_tag_id) : null,
         );
     }
 }

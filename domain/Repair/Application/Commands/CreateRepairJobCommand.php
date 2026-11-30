@@ -26,5 +26,8 @@ final readonly class CreateRepairJobCommand
         public ?string $walkInPhone = null,
         public ?string $walkInEmail = null,
         public ?int $deviceModelId = null,
+        public ?int $salesRepStaffId = null,
+        public ?int $diagnosisTechnicianStaffId = null,
+        public ?int $technicianStaffId = null,
     ) {}
 }

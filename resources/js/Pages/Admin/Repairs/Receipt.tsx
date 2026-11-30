@@ -24,6 +24,7 @@ type Repair = {
     final_payment_paid_minor: number;
     final_payment_method: string | null;
     financial_status: string;
+    sales_rep_name?: string | null;
     fixed_faults: FixedFault[];
     created_at: string;
 };
@@ -106,6 +107,12 @@ export default function RepairReceipt({ repair, shop }: { repair: Repair; shop: 
                         <div className="text-xs text-admin-text2 flex justify-between mt-1">
                             <span>Contact</span>
                             <span>{repair.walk_in_phone}</span>
+                        </div>
+                    )}
+                    {repair.sales_rep_name && (
+                        <div className="text-xs text-admin-text2 flex justify-between mt-1">
+                            <span>Your assistant is</span>
+                            <span className="font-semibold text-admin-text">{repair.sales_rep_name}</span>
                         </div>
                     )}
 

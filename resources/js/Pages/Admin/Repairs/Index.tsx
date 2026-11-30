@@ -22,6 +22,7 @@ type RepairRow = {
     technician_staff_id: number | null;
     repair_status: string;
     financial_status: string;
+    repair_deadline_at: string | null;
     created_at: string;
 };
 
@@ -76,7 +77,20 @@ export default function RepairsIndex({ repairs, filters }: RepairsIndexProps) {
         {
             key: 'repair_status',
             label: 'Status',
-            render: (row) => <AdminBadge status={STATUS_BADGE[row.repair_status] ?? 'neutral'}>{row.repair_status.replace(/_/g, ' ')}</AdminBadge>,
+            render: (row) => {
+                const isOverdue = Boolean(
+                    row.repair_deadline_at &&
+                        new Date(row.repair_deadline_at) <= new Date() &&
+                        !['completed', 'unrepairable', 'cancelled', 'expired_cancelled'].includes(row.repair_status),
+                );
+
+                return (
+                    <span className="inline-flex flex-wrap items-center gap-1.5">
+                        <AdminBadge status={STATUS_BADGE[row.repair_status] ?? 'neutral'}>{row.repair_status.replace(/_/g, ' ')}</AdminBadge>
+                        {isOverdue && <AdminBadge status="danger">Overdue</AdminBadge>}
+                    </span>
+                );
+            },
         },
         { key: 'financial_status', label: 'Financial', render: (row) => row.financial_status.replace(/_/g, ' ') },
         { key: 'created_at', label: 'Received', render: (row) => new Date(row.created_at).toLocaleDateString() },

@@ -145,6 +145,7 @@ final class RepairsListQuery
             'repair_cost_minor' => $job->repair_cost_minor,
             'repair_status' => $job->repair_status,
             'financial_status' => $job->financial_status,
+            'repair_deadline_at' => $job->repair_deadline_at?->toIso8601String(),
             'created_at' => $job->created_at->toIso8601String(),
             'updated_at' => $job->updated_at->toIso8601String(),
         ];

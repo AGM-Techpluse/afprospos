@@ -35,6 +35,7 @@ use Domain\Repair\Infrastructure\Persistence\Eloquent\RepairJobProblemTagRecord;
 use Domain\Repair\Infrastructure\Persistence\Eloquent\RepairJobRecord;
 use Domain\Shared\Application\DTOs\ActorContext;
 use Domain\Shared\Domain\Exceptions\DomainException;
+use Domain\Shared\Infrastructure\Persistence\Eloquent\StaffRecord;
 use Domain\Shop\Application\Queries\ShopDirectoryQuery;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -408,6 +409,14 @@ final class DiagnosisCasesController
 
         $problemTagIds = $faults->pluck('device_problem_tag_id')->filter()->unique()->values()->all();
 
+        $repairTechnicianId = $request->exists('repair_technician_staff_id')
+            ? ($request->integer('repair_technician_staff_id') ?: null)
+            : $case->diagnosis_technician_staff_id;
+
+        if ($request->exists('repair_technician_staff_id')) {
+            $this->validateTechnicianForShop($repairTechnicianId, $case->shop_id, 'repair_technician_staff_id');
+        }
+
         $repairId = $this->createRepairJob->handle(new CreateRepairJobCommand(
             shopId: $case->shop_id,
             customerId: $case->customer_id,
@@ -424,6 +433,8 @@ final class DiagnosisCasesController
             labourChargeMinor: null,
             createdByStaffId: $actor->staffId->value,
             deviceModelId: $case->device_model_id,
+            salesRepStaffId: $case->created_by_staff_id ?? $actor->staffId->value,
+            diagnosisTechnicianStaffId: $case->diagnosis_technician_staff_id,
         ));
 
         RepairJobRecord::query()->whereKey($repairId)->update([
@@ -432,12 +443,10 @@ final class DiagnosisCasesController
             'repair_status' => 'awaiting_authorization',
         ]);
 
-        // Carries over the case's already-captured technician/fee as a starting
-        // value on the repair job — still reassignable/editable there afterward.
-        if ($case->diagnosis_technician_staff_id !== null) {
+        if ($repairTechnicianId !== null) {
             $this->assignTechnician->handle(new AssignTechnicianCommand(
                 repairJobId: $repairId,
-                technicianStaffId: $case->diagnosis_technician_staff_id,
+                technicianStaffId: $repairTechnicianId,
                 assignedByStaffId: $actor->staffId->value,
             ));
         }
@@ -555,6 +564,10 @@ final class DiagnosisCasesController
             'device_lock_value' => $canViewDeviceLock ? $case->device_lock_value : null,
             'device_lock_visible_to_you' => $canViewDeviceLock,
             'diagnosis_technician_staff_id' => $case->diagnosis_technician_staff_id,
+            'created_by_staff_id' => $case->created_by_staff_id,
+            'sales_rep_name' => $case->created_by_staff_id !== null
+                ? StaffRecord::query()->whereKey($case->created_by_staff_id)->value('name')
+                : null,
             'diagnosis_notes' => $case->diagnosis_notes,
             'diagnosis_fee_minor' => $case->diagnosis_fee_minor,
             'diagnosis_fee_paid' => $this->diagnosisFeePaid($case),
@@ -607,7 +620,7 @@ final class DiagnosisCasesController
         return $this->staff->paginate(search: null, status: 'active', role: 'Technician', page: 1, perPage: 100, shopId: $shopId)['data'];
     }
 
-    private function validateTechnicianForShop(?int $technicianId, int $shopId): void
+    private function validateTechnicianForShop(?int $technicianId, int $shopId, string $errorField = 'diagnosis_technician_staff_id'): void
     {
         if ($technicianId === null) {
             return;
@@ -619,7 +632,7 @@ final class DiagnosisCasesController
 
         if (! $isAvailable) {
             throw ValidationException::withMessages([
-                'diagnosis_technician_staff_id' => 'Select an active technician assigned to this shop.',
+                $errorField => 'Select an active technician assigned to this shop.',
             ]);
         }
     }

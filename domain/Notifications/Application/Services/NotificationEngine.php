@@ -38,6 +38,7 @@ final class NotificationEngine
         'TradeInCreditApplied' => ['Trade-in credit applied', 'Your trade-in #%d credit has been applied to your purchase.'],
         'CheckoutDiscountApplied' => ['Discount awaiting your approval', 'A discount was applied to checkout #%d and needs your approval before it can be paid.'],
         'RepairPaymentApprovalRequested' => ['Repair payment awaiting your approval', 'Repair job #%d has a payment recording request awaiting your approval.'],
+        'RepairDeadlineElapsed' => ['Repair timeline elapsed', 'Repair job #%d has passed its turnaround deadline. Review or cancel it with reason expired.'],
     ];
 
     /**
@@ -58,6 +59,7 @@ final class NotificationEngine
         'CheckoutDiscountApplied' => '/admin/sales/checkout?checkout=%d',
         'RepairPaymentApprovalRequested' => '/admin/repairs/%d',
         'RepairDownPaymentApprovalRequested' => '/admin/repairs/%d',
+        'RepairDeadlineElapsed' => '/admin/repairs/%d?prompt_cancel=expired',
     ];
 
     /** @param  EmailChannel[]  $emailChannels  in priority order (NOTIF-BR-08); bound by NotificationsServiceProvider */

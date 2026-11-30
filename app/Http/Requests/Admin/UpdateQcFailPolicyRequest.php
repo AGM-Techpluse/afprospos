@@ -18,6 +18,7 @@ final class UpdateQcFailPolicyRequest extends FormRequest
     {
         return [
             'action' => ['required', 'string', 'in:diagnosis,cancel'],
+            'repair_duration_days' => ['nullable', 'integer', 'min:1', 'max:365'],
         ];
     }
 }
