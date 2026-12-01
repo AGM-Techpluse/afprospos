@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { ReactNode, useId } from 'react';
 import { Link } from '@inertiajs/react';
 
 interface AdminStatCardProps {
@@ -11,18 +11,21 @@ interface AdminStatCardProps {
     variant?: 'default' | 'blue';
     /** Makes the whole card an Inertia link (e.g. Staff -> the staff list filtered to this shop) — renders as a plain div when omitted. */
     href?: string;
+    onClick?: () => void;
+    footer?: ReactNode;
     /** Stretch to fill a taller parent (e.g. matching a sibling card's height) rather than sizing to content. */
     fillHeight?: boolean;
 }
 
 /** UI/UX §6.1 — flat, border-driven, no shadow by default (§14B.8's dashboard grid: spans 3 columns desktop). */
-export default function AdminStatCard({ label, value, delta, deltaDirection, variant = 'default', href, fillHeight = false }: AdminStatCardProps) {
+export default function AdminStatCard({ label, value, delta, deltaDirection, variant = 'default', href, onClick, footer, fillHeight = false }: AdminStatCardProps) {
     const isBlue = variant === 'blue';
     const patternId = useId().replace(/:/g, '');
+    const interactive = Boolean(href || onClick);
 
-    const className = `relative overflow-hidden flex flex-col justify-center p-4 ${fillHeight ? 'h-full' : ''} ${
+    const className = `relative overflow-hidden flex flex-col justify-between p-4 text-left ${fillHeight ? 'h-full' : ''} ${
         isBlue ? 'bg-admin-blue rounded-admin-card' : 'bg-admin-surface border border-admin-border rounded-admin-card'
-    } ${href ? 'transition-transform hover:scale-[1.02] cursor-pointer' : ''}`;
+    } ${interactive ? 'transition-transform hover:scale-[1.01] cursor-pointer' : ''}`;
 
     const content = (
         <>
@@ -39,21 +42,24 @@ export default function AdminStatCard({ label, value, delta, deltaDirection, var
                     <rect width="96" height="96" fill={`url(#stat-pattern-${patternId})`} clipPath={`url(#stat-clip-${patternId})`} />
                 </svg>
             )}
-            <div className={`relative text-xs font-semibold uppercase tracking-wide ${isBlue ? 'text-white/80' : 'text-admin-text2'}`}>
-                {label}
-            </div>
-            <div className={`relative text-lg sm:text-xl lg:text-admin-xl font-bold mt-1 truncate ${isBlue ? 'text-white' : 'text-admin-text'}`} title={value}>
-                {value}
-            </div>
-            {delta && (
-                <div
-                    className={`relative text-xs font-semibold mt-1 ${
-                        isBlue ? 'text-white' : deltaDirection === 'down' ? 'text-admin-red' : 'text-admin-green'
-                    }`}
-                >
-                    {delta}
+            <div className="relative">
+                <div className={`text-xs font-semibold uppercase tracking-wide ${isBlue ? 'text-white/80' : 'text-admin-text2'}`}>
+                    {label}
                 </div>
-            )}
+                <div className={`text-lg sm:text-xl lg:text-admin-xl font-bold mt-1 truncate tabular-nums ${isBlue ? 'text-white' : 'text-admin-text'}`} title={value}>
+                    {value}
+                </div>
+                {delta && (
+                    <div
+                        className={`text-xs font-semibold mt-1 ${
+                            isBlue ? 'text-white/90' : deltaDirection === 'down' ? 'text-admin-red' : 'text-admin-green'
+                        }`}
+                    >
+                        {delta}
+                    </div>
+                )}
+            </div>
+            {footer && <div className="relative mt-3 pt-2.5 border-t border-white/15">{footer}</div>}
         </>
     );
 
@@ -62,6 +68,25 @@ export default function AdminStatCard({ label, value, delta, deltaDirection, var
             <Link href={href} className={className}>
                 {content}
             </Link>
+        );
+    }
+
+    if (onClick) {
+        return (
+            <div
+                role="button"
+                tabIndex={0}
+                onClick={onClick}
+                onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onClick();
+                    }
+                }}
+                className={className}
+            >
+                {content}
+            </div>
         );
     }
 

@@ -23,6 +23,8 @@ return [
     */
     'owner_role_name' => 'Shop Owner',
 
+    'sales_rep_role_name' => 'Sales Rep',
+
     /*
     |--------------------------------------------------------------------
     | Checkout reservation window
@@ -129,6 +131,7 @@ return [
         |
         */
         'admin_theme_accent' => '#1E56E8',
+        'admin_theme_secondary' => '#F97316',
 
         'welcome_palette' => [
             'page_start' => '#CFE3FF',
@@ -360,6 +363,17 @@ return [
             'reports' => ['view'],
             'warranty' => ['view', 'create'],
             'customers' => ['view'],
+        ],
+        'Sales Rep' => [
+            // Customer-facing service advisor assigned to oversee a diagnosis case
+            // and repair job through handover (distinct from the Cashier who
+            // enters the intake/checkout and Technicians who perform the work).
+            'repairs' => ['view', 'create', 'edit', 'progress', 'assign'],
+            'collection' => ['view', 'process'],
+            'inventory' => ['view'],
+            'customers' => ['view'],
+            'reports' => ['view'],
+            'warranty' => ['view'],
         ],
         'Product Staff' => [
             'inventory' => 'full',

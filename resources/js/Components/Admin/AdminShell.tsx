@@ -12,6 +12,8 @@ import { useSiteThemeAccent } from '../../hooks/useSiteThemeAccent';
 
 interface AdminShellProps {
     children: React.ReactNode;
+    headerSearch?: React.ReactNode;
+    headerControls?: React.ReactNode;
 }
 
 interface NavItem {
@@ -101,12 +103,14 @@ function NavLink({
     collapsed: boolean;
     onNavigate?: () => void;
 }) {
+    const paddingClass = collapsed ? 'px-admin-nav-x justify-center' : 'pl-[28px] pr-admin-nav-x';
+
     if (item.soon || !item.href) {
         return (
             <span
                 aria-disabled="true"
                 title={collapsed ? `${item.label} (soon)` : undefined}
-                className="flex items-center gap-admin-nav-gap px-admin-nav-x py-admin-nav-y rounded-admin-button text-admin-text3 cursor-not-allowed mb-px"
+                className={`flex items-center gap-admin-nav-gap ${paddingClass} py-admin-nav-y rounded-admin-button text-admin-text3 cursor-not-allowed mb-px`}
             >
                 <i className={`bi bi-${item.icon} w-admin-nav-icon inline-flex items-center justify-center shrink-0`} />
                 {!collapsed && (
@@ -124,7 +128,7 @@ function NavLink({
             href={item.href}
             onClick={onNavigate}
             title={collapsed ? item.label : undefined}
-            className={`flex items-center gap-admin-nav-gap px-admin-nav-x py-admin-nav-y rounded-admin-button text-admin-nav mb-px transition-colors ${
+            className={`flex items-center gap-admin-nav-gap ${paddingClass} py-admin-nav-y rounded-admin-button text-admin-nav mb-px transition-colors ${
                 active
                     ? 'bg-admin-blue-soft text-admin-blue font-semibold'
                     : 'text-admin-text2 font-medium hover:bg-admin-hover hover:text-admin-text'
@@ -161,14 +165,14 @@ function NavGroups({ collapsed, activeKey, onNavigate }: { collapsed: boolean; a
     );
 }
 
-export default function AdminShell({ children }: AdminShellProps) {
+export default function AdminShell({ children, headerSearch, headerControls }: AdminShellProps) {
     const { url } = usePage();
-    const { app_name, app_logo, site_theme_accent, auth, shopSwitcher } = usePage().props as any;
+    const { app_name, app_logo, site_theme_accent, site_theme_secondary, auth, shopSwitcher } = usePage().props as any;
     const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
     const [collapsed, setCollapsed] = useState(readStoredCollapsed);
     const activeKey = useActiveKey(url);
 
-    useSiteThemeAccent(site_theme_accent);
+    useSiteThemeAccent(site_theme_accent, site_theme_secondary);
     useFlashToast();
     useApprovalAlerts();
     // Keeps `staffNotifications` fresh while a manager sits on one page — otherwise it only updates on the next Inertia navigation, and a pending approval could sit unnoticed for however long they stay put.
@@ -202,7 +206,7 @@ export default function AdminShell({ children }: AdminShellProps) {
                     <button
                         type="button"
                         onClick={() => setCollapsed((current) => !current)}
-                        className="flex items-center gap-admin-nav-gap w-full bg-transparent border-0 text-admin-text2 text-xs font-medium px-admin-nav-x py-admin-nav-y rounded-admin-button hover:bg-admin-hover"
+                        className={`flex items-center gap-admin-nav-gap w-full bg-transparent border-0 text-admin-text2 text-xs font-medium ${collapsed ? 'px-admin-nav-x justify-center' : 'pl-[28px] pr-admin-nav-x'} py-admin-nav-y rounded-admin-button hover:bg-admin-hover`}
                     >
                         <i className={`bi bi-chevron-bar-left w-admin-nav-icon inline-flex items-center justify-center shrink-0 transition-transform duration-200 ${collapsed ? 'rotate-180' : ''}`} />
                         {!collapsed && <span>Collapse sidebar</span>}
@@ -234,8 +238,8 @@ export default function AdminShell({ children }: AdminShellProps) {
             <div className={`flex-1 min-w-0 flex flex-col min-h-screen transition-[margin] duration-200 ${collapsed ? 'sm:ml-admin-sidebar-collapsed' : 'sm:ml-admin-sidebar'}`}>
                 {/* Topbar */}
                 <header className="h-admin-topbar bg-admin-surface border-b border-admin-border flex items-center justify-between px-4 sm:px-6 z-10 sticky top-0">
-                    <div className="flex items-center">
-                        <button className="sm:hidden mr-4 text-admin-text2 hover:text-admin-text" onClick={() => setIsMobileDrawerOpen(true)}>
+                    <div className="flex items-center gap-3 min-w-0">
+                        <button className="sm:hidden mr-1 text-admin-text2 hover:text-admin-text" onClick={() => setIsMobileDrawerOpen(true)}>
                             <Icon name="list" className="text-xl" />
                         </button>
                         {shopSwitcher?.accessible ? (
@@ -243,15 +247,17 @@ export default function AdminShell({ children }: AdminShellProps) {
                         ) : (
                             <h1 className="text-admin-md font-semibold sm:hidden">Admin</h1>
                         )}
+                        {headerSearch}
                     </div>
-                    <div className="flex items-center space-x-4 text-admin-text2">
+                    <div className="flex items-center space-x-3 sm:space-x-4 text-admin-text2">
+                        {headerControls}
                         <NotificationDropdown />
                         <AdminAccountMenu name={staffName} email={staffEmail} />
                     </div>
                 </header>
 
                 {/* Page Content */}
-                <main className="flex-1 min-w-0 overflow-x-hidden p-4 sm:pt-5 sm:px-admin-content-x sm:pb-10">
+                <main className="flex-1 min-w-0 overflow-x-hidden p-4 pt-6 sm:pt-8 sm:px-admin-content-x sm:pb-10">
                     {children}
                 </main>
             </div>

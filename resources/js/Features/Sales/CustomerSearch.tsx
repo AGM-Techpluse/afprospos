@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import AdminButton from '../../Components/Admin/AdminButton';
 import Icon from '../../Components/Icons/Icon';
 import AdminInput from '../../Components/Admin/Forms/AdminInput';
 
@@ -189,13 +190,16 @@ export default function CustomerSearch({
             {onWalkInChange && (
                 <div className="mt-2">
                     {!walkInNameRequired && (
-                        <button
+                        <AdminButton
                             type="button"
+                            variant="neutral"
+                            size="sm"
+                            disabled={disabled}
                             onClick={() => setWalkInExpanded((expanded) => !expanded)}
-                            className="text-xs font-medium text-admin-blue hover:underline"
                         >
+                            <Icon name={walkInExpanded ? 'chevron-up' : 'plus-lg'} className="mr-1" />
                             {walkInExpanded ? 'Hide walk-in contact details' : 'Add walk-in contact details (optional)'}
-                        </button>
+                        </AdminButton>
                     )}
 
                     {(walkInNameRequired || walkInExpanded) && (

@@ -2,7 +2,7 @@ import React, { ButtonHTMLAttributes } from 'react';
 import Icon from '../Icons/Icon';
 
 interface AdminButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-    variant?: 'primary' | 'neutral' | 'warning' | 'danger' | 'danger-solid' | 'dark-ghost';
+    variant?: 'primary' | 'secondary' | 'dark' | 'neutral' | 'warning' | 'danger' | 'danger-solid' | 'dark-ghost';
     /** 'sm' shrinks padding/text for a tight container (e.g. inside a dense card) — same shape/radius/motion as 'md', just smaller. */
     size?: 'md' | 'sm';
     isLoading?: boolean;
@@ -27,6 +27,12 @@ export default function AdminButton({
     switch (variant) {
         case 'primary':
             variantClass = 'bg-admin-blue text-white hover:bg-admin-blue-hover';
+            break;
+        case 'secondary':
+            variantClass = 'bg-admin-secondary text-white hover:bg-admin-secondary-hover';
+            break;
+        case 'dark':
+            variantClass = 'bg-admin-surface-dark text-white hover:opacity-90';
             break;
         case 'neutral':
             variantClass = 'bg-white border border-admin-border-strong text-admin-text hover:bg-admin-hover hover:border-admin-blue';

@@ -70,6 +70,7 @@ class HandleInertiaRequests extends Middleware
             // keep their original "admin theme" name, predating that scope
             // widening, since the already-saved custom value lives under it).
             'site_theme_accent' => $this->adminTheme->resolved(),
+            'site_theme_secondary' => $this->adminTheme->resolvedSecondary(),
             // Lets the landing page / nav links hide "Shop" rather than
             // link to a route that 404s while STOREFRONT_ENABLED=false.
             'storefrontEnabled' => (bool) config('afprospos.storefront_enabled'),

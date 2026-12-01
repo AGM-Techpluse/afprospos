@@ -23,8 +23,23 @@ final class AdminThemeQuery
         return is_string($accent) && preg_match(self::HEX, $accent) === 1 ? strtoupper($accent) : self::defaults();
     }
 
+    public function resolvedSecondary(): string
+    {
+        $saved = (array) $this->settings->get(self::KEY, []);
+        $secondary = $saved['secondary'] ?? null;
+
+        return is_string($secondary) && preg_match(self::HEX, $secondary) === 1
+            ? strtoupper($secondary)
+            : self::defaultSecondary();
+    }
+
     public static function defaults(): string
     {
         return (string) config('afprospos.appearance.admin_theme_accent');
+    }
+
+    public static function defaultSecondary(): string
+    {
+        return (string) config('afprospos.appearance.admin_theme_secondary');
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Concerns\FlashesToast;
+use App\Http\Requests\Admin\Repairs\AssignSalesRepRequest;
 use App\Http\Requests\Admin\Repairs\AssignTechnicianRequest;
 use App\Http\Requests\Admin\Repairs\AuthorizeRepairRequest;
 use App\Http\Requests\Admin\Repairs\CancelRepairRequest;
@@ -33,6 +34,7 @@ use Domain\Identity\Application\Contracts\CustomerDirectoryQuery;
 use Domain\Identity\Application\Queries\StaffDirectoryQuery;
 use Domain\Inventory\Application\Contracts\InventoryCatalogQuery;
 use Domain\Repair\Application\Commands\AddFixedFaultToCatalogCommand;
+use Domain\Repair\Application\Commands\AssignSalesRepCommand;
 use Domain\Repair\Application\Commands\AssignTechnicianCommand;
 use Domain\Repair\Application\Commands\AuthorizeRepairCommand;
 use Domain\Repair\Application\Commands\CancelRepairCommand;
@@ -64,6 +66,7 @@ use Domain\Repair\Application\Commands\UpdateDeviceLockCommand;
 use Domain\Repair\Application\Commands\UploadRepairPhotoCommand;
 use Domain\Repair\Application\Contracts\RepairJobLookup;
 use Domain\Repair\Application\Handlers\AddFixedFaultToCatalogHandler;
+use Domain\Repair\Application\Handlers\AssignSalesRepHandler;
 use Domain\Repair\Application\Handlers\AssignTechnicianHandler;
 use Domain\Repair\Application\Handlers\AuthorizeRepairHandler;
 use Domain\Repair\Application\Handlers\CancelRepairHandler;
@@ -142,6 +145,7 @@ final class RepairsController
         private readonly ResumeRepairHandler $resumeRepair,
         private readonly MarkRepairUnrepairableHandler $markUnrepairable,
         private readonly AssignTechnicianHandler $assignTechnician,
+        private readonly AssignSalesRepHandler $assignSalesRep,
         private readonly StaffDirectoryQuery $staff,
         private readonly DeviceCatalogQuery $deviceCatalog,
         private readonly UpdateDeviceLockHandler $updateDeviceLock,
@@ -288,6 +292,14 @@ final class RepairsController
                 perPage: 100,
                 shopId: (int) $data['shop_id'],
             )['data'],
+            'salesReps' => $this->staff->paginate(
+                search: null,
+                status: 'active',
+                role: (string) config('afprospos.sales_rep_role_name', 'Sales Rep'),
+                page: 1,
+                perPage: 100,
+                shopId: (int) $data['shop_id'],
+            )['data'],
         ]);
     }
 
@@ -385,6 +397,41 @@ final class RepairsController
         )));
 
         $this->flashSuccess('Technician assigned');
+
+        return redirect()->route('admin.repairs.show', ['repair' => $repair]);
+    }
+
+    public function assignSalesRep(AssignSalesRepRequest $request, int $repair): RedirectResponse
+    {
+        $actor = app(ActorContext::class);
+        $data = $this->detail->find($repair);
+        abort_if($data === null, 404);
+        $shopId = (int) $data['shop_id'];
+        abort_unless($actor->canAccessShop($shopId), 403);
+
+        $salesRepId = $request->integer('sales_rep_staff_id');
+        $salesReps = $this->staff->paginate(
+            search: null,
+            status: 'active',
+            role: (string) config('afprospos.sales_rep_role_name', 'Sales Rep'),
+            page: 1,
+            perPage: 100,
+            shopId: $shopId,
+        )['data'];
+
+        if (! collect($salesReps)->contains(static fn (array $rep): bool => $rep['id'] === $salesRepId)) {
+            throw ValidationException::withMessages([
+                'sales_rep_staff_id' => 'Select an active sales rep assigned to this shop.',
+            ]);
+        }
+
+        $this->guardTransition(fn () => $this->assignSalesRep->handle(new AssignSalesRepCommand(
+            repairJobId: $repair,
+            salesRepStaffId: $salesRepId,
+            assignedByStaffId: $actor->staffId->value,
+        )));
+
+        $this->flashSuccess('Sales rep assigned');
 
         return redirect()->route('admin.repairs.show', ['repair' => $repair]);
     }

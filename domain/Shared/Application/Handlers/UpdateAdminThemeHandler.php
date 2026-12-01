@@ -22,21 +22,31 @@ final class UpdateAdminThemeHandler
     public function handle(UpdateAdminThemeCommand $command): void
     {
         $this->atomic->run(function () use ($command): void {
-            if ($command->accent === null) {
+            if ($command->accent === null && $command->secondary === null) {
                 $this->settings->forget(AdminThemeQuery::KEY);
+                $afterState = null;
             } else {
-                $this->settings->put(AdminThemeQuery::KEY, ['accent' => strtoupper($command->accent)], $command->updatedByStaffId);
+                $payload = (array) $this->settings->get(AdminThemeQuery::KEY, []);
+                if ($command->accent !== null) {
+                    $payload['accent'] = strtoupper($command->accent);
+                }
+                if ($command->secondary !== null) {
+                    $payload['secondary'] = strtoupper($command->secondary);
+                }
+
+                $this->settings->put(AdminThemeQuery::KEY, $payload, $command->updatedByStaffId);
+                $afterState = $payload;
             }
 
             $this->audit->record(
                 module: 'Shared',
-                eventType: $command->accent === null ? 'AdminThemeReset' : 'AdminThemeUpdated',
+                eventType: ($command->accent === null && $command->secondary === null) ? 'AdminThemeReset' : 'AdminThemeUpdated',
                 actorStaffId: new StaffId($command->updatedByStaffId),
                 actorRoleSnapshot: null,
                 subjectType: 'site_setting',
                 subjectId: 0,
                 beforeState: null,
-                afterState: $command->accent !== null ? ['accent' => $command->accent] : null,
+                afterState: $afterState,
             );
         });
     }

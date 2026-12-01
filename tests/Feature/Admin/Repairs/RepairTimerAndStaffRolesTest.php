@@ -66,9 +66,17 @@ class RepairTimerAndStaffRolesTest extends TestCase
         $owner = StaffRecord::factory()->create();
         $owner->assignRole('Shop Owner');
 
+        $cashier = StaffRecord::factory()->create(['name' => 'Kemi Cashier']);
+        $cashier->assignRole('Cashier');
+        $this->grantShopAccess($cashier, $shop->id);
+
         $salesRep = StaffRecord::factory()->create(['name' => 'Ada Sales']);
-        $salesRep->assignRole('Cashier');
+        $salesRep->assignRole('Sales Rep');
         $this->grantShopAccess($salesRep, $shop->id);
+
+        $reassignedSalesRep = StaffRecord::factory()->create(['name' => 'Bola Sales']);
+        $reassignedSalesRep->assignRole('Sales Rep');
+        $this->grantShopAccess($reassignedSalesRep, $shop->id);
 
         $diagTech = StaffRecord::factory()->create(['name' => 'Chidi Diagnosis']);
         $diagTech->assignRole('Technician');
@@ -90,7 +98,8 @@ class RepairTimerAndStaffRolesTest extends TestCase
                 'shop_id' => $shop->id,
                 'customer_id' => $customer->id,
                 'diagnosis_technician_staff_id' => $diagTech->id,
-                'created_by_staff_id' => $salesRep->id,
+                'sales_rep_staff_id' => $salesRep->id,
+                'created_by_staff_id' => $cashier->id,
                 'device_make' => 'Apple',
                 'device_model' => 'iPhone 15',
                 'reported_issue' => 'No power',
@@ -99,7 +108,7 @@ class RepairTimerAndStaffRolesTest extends TestCase
                 'diagnosed_at' => now(),
             ]);
 
-            $this->actingAs($owner, 'staff')
+            $this->actingAs($cashier, 'staff')
                 ->post("/admin/repairs/diagnosis-cases/{$case->id}/repairs", [
                     'repair_technician_staff_id' => $repairTech->id,
                 ])
@@ -112,7 +121,7 @@ class RepairTimerAndStaffRolesTest extends TestCase
             $this->assertSame($repairTech->id, $repair->technician_staff_id);
             $this->assertSame('2026-12-03 10:00:00', $repair->repair_deadline_at?->format('Y-m-d H:i:s'));
 
-            $this->actingAs($salesRep, 'staff')
+            $this->actingAs($cashier, 'staff')
                 ->get("/admin/repairs/{$repair->id}")
                 ->assertOk()
                 ->assertInertia(fn ($page) => $page
@@ -121,15 +130,63 @@ class RepairTimerAndStaffRolesTest extends TestCase
                     ->where('repair.diagnosis_technician_name', 'Chidi Diagnosis')
                     ->where('repair.repair_technician_name', 'Tunde Repair'));
 
-            $this->actingAs($salesRep, 'staff')
+            // Reassigning the sales rep on the repair job updates it on both show and receipt.
+            $this->actingAs($cashier, 'staff')
+                ->post("/admin/repairs/{$repair->id}/assign-sales-rep", [
+                    'sales_rep_staff_id' => $reassignedSalesRep->id,
+                ])
+                ->assertRedirect();
+
+            $this->assertSame($reassignedSalesRep->id, $repair->fresh()->sales_rep_staff_id);
+
+            $this->actingAs($cashier, 'staff')
                 ->get("/admin/repairs/{$repair->id}/receipt")
                 ->assertOk()
                 ->assertInertia(fn ($page) => $page
                     ->component('Admin/Repairs/Receipt')
-                    ->where('repair.sales_rep_name', 'Ada Sales'));
+                    ->where('repair.sales_rep_name', 'Bola Sales'));
         } finally {
             Carbon::setTestNow();
         }
+    }
+
+    public function test_unassigned_sales_rep_does_not_fall_back_to_cashier_creator(): void
+    {
+        $this->seed(RolePermissionSeeder::class);
+
+        $shop = ShopRecord::factory()->create();
+        $customer = CustomerRecord::factory()->create();
+
+        $cashier = StaffRecord::factory()->create(['name' => 'Kemi Cashier']);
+        $cashier->assignRole('Cashier');
+        $this->grantShopAccess($cashier, $shop->id);
+
+        $case = DiagnosisCaseRecord::query()->create([
+            'shop_id' => $shop->id,
+            'customer_id' => $customer->id,
+            'sales_rep_staff_id' => null,
+            'created_by_staff_id' => $cashier->id,
+            'device_make' => 'Apple',
+            'device_model' => 'iPhone 15',
+            'reported_issue' => 'Cracked glass',
+            'status' => 'diagnosed',
+            'outcome' => 'repairable',
+            'diagnosed_at' => now(),
+        ]);
+
+        $this->actingAs($cashier, 'staff')
+            ->post("/admin/repairs/diagnosis-cases/{$case->id}/repairs", [])
+            ->assertRedirect();
+
+        $repair = RepairJobRecord::query()->where('diagnosis_case_id', $case->id)->firstOrFail();
+        $this->assertNull($repair->sales_rep_staff_id);
+
+        $this->actingAs($cashier, 'staff')
+            ->get("/admin/repairs/{$repair->id}")
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('repair.sales_rep_staff_id', null)
+                ->where('repair.sales_rep_name', null));
     }
 
     public function test_elapsed_repair_deadline_command_notifies_sales_rep_once_and_prompts_expiry_cancel(): void

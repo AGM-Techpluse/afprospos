@@ -1,51 +1,44 @@
-import { Head, router, usePage } from '@inertiajs/react';
-import AdminShell from '../../../Components/Admin/AdminShell';
-import AdminPageHead from '../../../Components/Admin/AdminPageHead';
+import { useEffect, useState } from 'react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import AdminBadge from '../../../Components/Admin/AdminBadge';
 import AdminButton from '../../../Components/Admin/AdminButton';
-import AdminSectionCard from '../../../Components/Admin/AdminSectionCard';
+import AdminPageHead from '../../../Components/Admin/AdminPageHead';
+import AdminShell from '../../../Components/Admin/AdminShell';
 import AdminStatCard from '../../../Components/Admin/AdminStatCard';
-import AdminBadge, { AdminBadgeStatus } from '../../../Components/Admin/AdminBadge';
-import AdminEmptyState from '../../../Components/Admin/AdminEmptyState';
 import Icon from '../../../Components/Icons/Icon';
-import RevenueChart, { RevenuePoint } from '../../../Features/Shop/RevenueChart';
-import RevenueBreakdownChart, { RevenueBreakdownSlice } from '../../../Features/Shop/RevenueBreakdownChart';
-import StockHealthChart from '../../../Features/Inventory/StockHealthChart';
-import { formatNaira } from '../../../lib/money';
-
-type RepairRow = {
-    id: number;
-    device_make: string;
-    device_model: string;
-    repair_status: string;
-    created_at: string;
-};
-
-type SaleRow = {
-    id: number;
-    customer_id: number | null;
-    customer_name: string | null;
-    walk_in_name: string | null;
-    invoice_number: string;
-    total_minor: number;
-    payment_method: string;
-    created_at: string;
-};
-
-type LoginEvent = {
-    id: number;
-    event_type: 'StaffLoggedIn' | 'StaffLoggedOut';
-    actor_staff_id: number | null;
-    actor_name: string | null;
-    ip_address: string | null;
-    shop_names: string[];
-    created_at: string;
-};
+import AnalyticsPanel from '../../../Features/Dashboard/AnalyticsPanel';
+import DarkInventoryCard from '../../../Features/Dashboard/DarkInventoryCard';
+import {
+    BranchInspectorModal,
+    CommandPaletteModal,
+    DigitalReceiptModal,
+    DisputesClaimsModal,
+    LowStockModal,
+} from '../../../Features/Dashboard/DashboardModals';
+import LoginActivityPanel from '../../../Features/Dashboard/LoginActivityPanel';
+import RepairInspectorDrawer from '../../../Features/Dashboard/RepairInspectorDrawer';
+import RepairQueuePanel from '../../../Features/Dashboard/RepairQueuePanel';
+import SalesAndBranchesPanel from '../../../Features/Dashboard/SalesAndBranchesPanel';
+import {
+    DashboardRange,
+    ExecutiveDashboardData,
+    formatMoneyDisplay,
+    LoginActivityItem,
+    RecentSaleItem,
+    RepairQueueBucket,
+    RepairQueueItem,
+} from '../../../Features/Dashboard/types';
 
 interface DashboardProps {
     quickActions: {
         canCreateRepair: boolean;
         canCreateSale: boolean;
         canViewShops: boolean;
+        canViewRepairs?: boolean;
+        canViewSales?: boolean;
+        canViewPayments?: boolean;
+        canViewInventory?: boolean;
+        canViewWarranty?: boolean;
         activeShopId: number | null;
     };
     stats: {
@@ -54,293 +47,344 @@ interface DashboardProps {
         pendingDisputes: number | null;
         inventoryHealth: { total_skus: number; low_stock_count: number; out_of_stock_count: number } | null;
     };
-    recentRepairs: RepairRow[];
-    recentSales: SaleRow[];
-    /** Only present when the viewer has `audit.view` (Shop Owner today) — absent, not an empty array, for everyone else. */
-    loginActivity: LoginEvent[] | null;
-    shopAnalytics: { revenue_series: RevenuePoint[]; revenue_breakdown: RevenueBreakdownSlice[] } | null;
+    loginActivity: LoginActivityItem[] | null;
+    executive: ExecutiveDashboardData;
 }
 
-const REPAIR_STATUS_BADGE: Record<string, AdminBadgeStatus> = {
-    received: 'neutral',
-    diagnosing: 'info',
-    awaiting_authorization: 'warning',
-    payment_overdue: 'warning',
-    expired_cancelled: 'danger',
-    awaiting_parts: 'info',
-    in_progress: 'info',
-    qc_pending: 'info',
-    handover: 'info',
-    cancelled: 'neutral',
-    completed: 'success',
-    unrepairable: 'danger',
-    failed_requires_resolution: 'danger',
+const RANGE_BUTTONS: { key: DashboardRange; label: string }[] = [
+    { key: 'today', label: 'Today' },
+    { key: '7d', label: '7D' },
+    { key: '30d', label: '30D' },
+    { key: '90d', label: '90D' },
+];
+
+const REVENUE_CARD_LABELS: Record<DashboardRange, string> = {
+    today: 'Daily Revenue',
+    '7d': 'Weekly Revenue',
+    '30d': 'Monthly Revenue',
+    '90d': '90D Revenue',
 };
 
-function healthStatus(health: DashboardProps['stats']['inventoryHealth']): { label: string; status: AdminBadgeStatus } {
-    if (!health) return { label: 'Unknown', status: 'neutral' };
-    if (health.total_skus === 0) return { label: 'No inventory yet', status: 'neutral' };
-    if (health.out_of_stock_count > 0) return { label: 'Needs attention', status: 'danger' };
-    if (health.low_stock_count > 0) return { label: 'Watch closely', status: 'warning' };
-    return { label: 'Healthy', status: 'success' };
-}
+const RANGE_SHORT_LABELS: Record<DashboardRange, string> = {
+    today: 'Today',
+    '7d': '7D',
+    '30d': '30D',
+    '90d': '90D',
+};
 
-/** A thin vertical line between the quick-actions row and the stat-cards row below it, one per shared grid column — conveys "this group feeds that group" without needing pixel-exact alignment to any specific tile. */
-function ActionToStatConnector() {
-    return (
-        <div className="hidden sm:grid grid-cols-3 h-5" aria-hidden="true">
-            {[0, 1, 2].map((column) => (
-                <div key={column} className="flex justify-center">
-                    <div className="w-px h-full bg-admin-border" />
-                </div>
-            ))}
-        </div>
+export default function DashboardIndex({ quickActions, loginActivity, executive }: DashboardProps) {
+    const { app_name, shopSwitcher, site_theme_accent, site_theme_secondary } = usePage().props as any;
+    const primaryColor: string = site_theme_accent || '#1E56E8';
+    const secondaryColor: string = site_theme_secondary || '#F97316';
+
+    const [repairFilter, setRepairFilter] = useState<'All' | RepairQueueBucket>('All');
+    const [activeRepair, setActiveRepair] = useState<RepairQueueItem | null>(null);
+    const [activeSale, setActiveSale] = useState<RecentSaleItem | null>(null);
+    const [commandOpen, setCommandOpen] = useState(false);
+    const [restockOpen, setRestockOpen] = useState(false);
+    const [disputesOpen, setDisputesOpen] = useState(false);
+    const [branchModalShopId, setBranchModalShopId] = useState<number | null>(null);
+    const [branchModalOpen, setBranchModalOpen] = useState(false);
+    const [switchingRange, setSwitchingRange] = useState(false);
+
+    useEffect(() => {
+        const handleGlobalShortcut = (e: KeyboardEvent) => {
+            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+                e.preventDefault();
+                setCommandOpen((open) => !open);
+            }
+        };
+        document.addEventListener('keydown', handleGlobalShortcut);
+        return () => document.removeEventListener('keydown', handleGlobalShortcut);
+    }, []);
+
+    function handleRangeChange(range: DashboardRange) {
+        if (range === executive.range) {
+            return;
+        }
+        setSwitchingRange(true);
+        router.get(
+            '/admin/dashboard',
+            { range },
+            {
+                preserveState: true,
+                preserveScroll: true,
+                only: ['executive'],
+                onFinish: () => setSwitchingRange(false),
+            },
+        );
+    }
+
+    function openBranchInspector(shopId?: number) {
+        setBranchModalShopId(shopId ?? quickActions.activeShopId ?? executive.branches[0]?.id ?? null);
+        setBranchModalOpen(true);
+    }
+
+    const headerSearch = (
+        <button
+            type="button"
+            onClick={() => setCommandOpen(true)}
+            className="hidden md:flex items-center gap-2.5 w-64 lg:w-72 px-3 py-1.5 rounded-lg border border-admin-border bg-admin-bg/60 hover:bg-admin-bg text-xs text-admin-text3 transition-colors"
+        >
+            <Icon name="search" className="text-admin-text3 shrink-0" />
+            <span className="flex-1 text-left truncate">Search repairs, SKUs, receipts...</span>
+            <kbd className="px-1.5 py-0.5 text-[10px] font-medium text-admin-text2 bg-admin-surface border border-admin-border rounded">
+                ⌘K
+            </kbd>
+        </button>
     );
-}
 
-export default function Dashboard({ quickActions, stats, recentRepairs, recentSales, loginActivity, shopAnalytics }: DashboardProps) {
-    const health = healthStatus(stats.inventoryHealth);
-    // Already shared on every Admin page by HandleInertiaRequests — avoids a second, redundant query for the same shop row.
-    const { shopSwitcher } = usePage().props as any;
-    const activeShop = shopSwitcher?.active ?? null;
+    const rev = executive.revenue;
+    const rep = executive.repairs_summary;
+    const inv = executive.inventory;
+    const disp = executive.disputes;
 
     return (
-        <AdminShell>
+        <AdminShell headerSearch={headerSearch}>
             <Head title="Dashboard" />
 
-            <AdminPageHead
-                title="Dashboard"
-                description={activeShop ? `Overview for ${activeShop.name}` : 'Overview across every shop you can access.'}
-            />
+            <div className="max-w-[1440px] mx-auto">
+                {/* Page Title Bar + Date Range + Quick Action Bar */}
+                <AdminPageHead
+                    title={
+                        <span className="inline-flex items-center gap-2.5 flex-wrap">
+                            <span>Dashboard</span>
+                            <AdminBadge status="success">Live Sync</AdminBadge>
+                        </span>
+                    }
+                    actions={
+                        <>
+                            {/* Slim Date Range Switcher */}
+                            <div
+                                className={`inline-flex items-center p-0.5 rounded-admin-button bg-admin-surface border border-admin-border transition-opacity ${
+                                    switchingRange ? 'opacity-60' : ''
+                                }`}
+                            >
+                                {RANGE_BUTTONS.map((btn) => {
+                                    const active = executive.range === btn.key;
+                                    return (
+                                        <button
+                                            key={btn.key}
+                                            type="button"
+                                            onClick={() => handleRangeChange(btn.key)}
+                                            className={`px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap transition-all ${
+                                                active
+                                                    ? 'bg-admin-hover font-semibold text-admin-text shadow-2xs'
+                                                    : 'text-admin-text2 hover:text-admin-text'
+                                            }`}
+                                        >
+                                            {btn.label}
+                                        </button>
+                                    );
+                                })}
+                            </div>
 
-            <div className="divide-y divide-admin-border">
-                <div className="pb-6">
-                    <AdminSectionCard>
-                        <div className="grid gap-4 lg:grid-cols-[280px_1fr] p-5 items-stretch">
-                            {stats.inventoryHealth !== null && (
-                                <div className="bg-admin-text rounded-admin-card p-4 flex flex-col">
-                                    <div className="flex items-center justify-between mb-3">
-                                        <h2 className="text-sm font-semibold text-white">Inventory health</h2>
-                                        <AdminBadge status={health.status}>{health.label}</AdminBadge>
-                                    </div>
-                                    <div className="border border-white/10 rounded-admin-button py-3 px-2.5">
-                                        <StockHealthChart counts={stats.inventoryHealth} />
-                                    </div>
-                                    <div className="flex flex-row gap-1.5 mt-3">
-                                        <AdminButton
-                                            type="button"
-                                            variant="neutral"
-                                            size="sm"
-                                            onClick={() => router.visit('/admin/inventory/stock/low')}
-                                            className="flex-1 !text-admin-blue"
-                                        >
-                                            Low-stock items →
-                                        </AdminButton>
-                                        <AdminButton
-                                            type="button"
-                                            variant="neutral"
-                                            size="sm"
-                                            onClick={() => router.visit('/admin/inventory/stock/out-of-stock')}
-                                            className="flex-1 !text-admin-red"
-                                        >
-                                            Out-of-stock items →
-                                        </AdminButton>
-                                    </div>
-                                </div>
+                            {executive.branches.length > 0 && (
+                                <AdminButton
+                                    type="button"
+                                    variant="neutral"
+                                    size="sm"
+                                    onClick={() => openBranchInspector()}
+                                    className="h-9 px-3.5 gap-1.5"
+                                >
+                                    <Icon name="eye" />
+                                    <span>View Shop</span>
+                                </AdminButton>
                             )}
 
-                            <div className="flex flex-col gap-1">
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                    {quickActions.canCreateRepair && (
-                                        <button
-                                            type="button"
-                                            onClick={() => router.visit('/admin/repairs/create')}
-                                            className="flex items-center gap-3 bg-admin-surface border border-admin-border rounded-admin-card p-4 text-left hover:border-admin-blue transition-colors"
-                                        >
-                                            <div className="relative w-9 h-9 rounded-full bg-admin-blue-soft text-admin-blue flex items-center justify-center shrink-0">
-                                                <Icon name="tools" />
-                                                <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-admin-blue text-white flex items-center justify-center text-[9px]">
-                                                    <Icon name="plus-lg" />
-                                                </span>
-                                            </div>
-                                            <span className="text-sm font-semibold text-admin-text">New repair</span>
-                                        </button>
-                                    )}
-                                    {quickActions.canCreateSale && (
-                                        <button
-                                            type="button"
-                                            onClick={() => router.visit('/admin/sales/checkout')}
-                                            className="flex items-center gap-3 bg-admin-surface border border-admin-border rounded-admin-card p-4 text-left hover:border-admin-blue transition-colors"
-                                        >
-                                            <div className="relative w-9 h-9 rounded-full bg-admin-green-soft text-admin-green flex items-center justify-center shrink-0">
-                                                <Icon name="receipt" />
-                                                <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-admin-green text-white flex items-center justify-center text-[9px]">
-                                                    <Icon name="plus-lg" />
-                                                </span>
-                                            </div>
-                                            <span className="text-sm font-semibold text-admin-text">New sale</span>
-                                        </button>
-                                    )}
-                                    {quickActions.canViewShops && (
-                                        <button
-                                            type="button"
-                                            onClick={() => router.visit(quickActions.activeShopId ? `/admin/shops/${quickActions.activeShopId}` : '/admin/shops')}
-                                            className="flex items-center gap-3 bg-admin-surface border border-admin-border rounded-admin-card p-4 text-left hover:border-admin-blue transition-colors"
-                                        >
-                                            <div className="relative w-9 h-9 rounded-full bg-admin-yellow-soft text-admin-yellow-text flex items-center justify-center shrink-0">
-                                                <Icon name="shop" />
-                                                <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-admin-yellow-text text-white flex items-center justify-center text-[9px]">
-                                                    <Icon name="eye" />
-                                                </span>
-                                            </div>
-                                            <span className="text-sm font-semibold text-admin-text">View shop</span>
-                                        </button>
-                                    )}
-                                </div>
+                            {quickActions.canCreateRepair && (
+                                <Link href="/admin/repairs/create">
+                                    <AdminButton type="button" variant="dark" size="sm" className="h-9 px-3.5 gap-1.5">
+                                        <span>+ New Repair</span>
+                                    </AdminButton>
+                                </Link>
+                            )}
 
-                                <ActionToStatConnector />
+                            {quickActions.canCreateSale && (
+                                <Link href="/admin/sales/checkout">
+                                    <AdminButton type="button" variant="secondary" size="sm" className="h-9 px-3.5 gap-1.5">
+                                        <span>+ New Sale</span>
+                                    </AdminButton>
+                                </Link>
+                            )}
+                        </>
+                    }
+                />
 
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                    {stats.openRepairs !== null && (
-                                        <AdminStatCard label="Open repairs" value={stats.openRepairs.toString()} variant="blue" fillHeight />
-                                    )}
-                                    {stats.todaysSales !== null && (
-                                        <AdminStatCard
-                                            label="Today's sales"
-                                            value={formatNaira(stats.todaysSales.total_minor)}
-                                            delta={`${stats.todaysSales.sales_count} sales`}
-                                            variant="blue"
-                                            fillHeight
-                                        />
-                                    )}
-                                    {stats.pendingDisputes !== null && (
-                                        <AdminStatCard label="Pending disputes" value={stats.pendingDisputes.toString()} variant="blue" fillHeight />
-                                    )}
-                                </div>
-                            </div>
-                        </div>
-                    </AdminSectionCard>
-                </div>
+                <div className="space-y-6">
+                    {/* 4-Card KPI Strip using the original compact blue AdminStatCard design */}
+                {(rev || rep || inv || disp) && (
+                    <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                        {rev && (
+                            <AdminStatCard
+                                variant="blue"
+                                fillHeight
+                                label={REVENUE_CARD_LABELS[executive.range]}
+                                value={formatMoneyDisplay(rev.total_minor)}
+                                delta={
+                                    rev.delta_percent !== null
+                                        ? `${rev.delta_percent >= 0 ? '+' : ''}${rev.delta_percent}% vs prior`
+                                        : undefined
+                                }
+                            />
+                        )}
 
-                {shopAnalytics && (
-                    <div className="py-6">
-                        <AdminSectionCard title="Analytics">
-                            <div className="grid lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-admin-border">
-                                <div className="min-w-0 p-5">
-                                    <h3 className="text-xs font-semibold text-admin-text2 mb-3">Revenue (last 14 days)</h3>
-                                    <RevenueChart series={shopAnalytics.revenue_series} />
-                                </div>
-                                <div className="min-w-0 p-5">
-                                    <h3 className="text-xs font-semibold text-admin-text2 mb-3">Revenue by stream</h3>
-                                    <RevenueBreakdownChart breakdown={shopAnalytics.revenue_breakdown} />
-                                </div>
-                            </div>
-                        </AdminSectionCard>
-                    </div>
+                        {rep && (
+                            <AdminStatCard
+                                variant="blue"
+                                fillHeight
+                                label="Active Repairs"
+                                value={`${rep.open_count} open`}
+                                delta={`${rep.in_progress_count} active · ${rep.overdue_count} overdue`}
+                                onClick={() => {
+                                    setRepairFilter('All');
+                                    document
+                                        .getElementById('live-repair-queue')
+                                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                                }}
+                            />
+                        )}
+
+                        {inv && (
+                            <AdminStatCard
+                                variant="blue"
+                                fillHeight
+                                onClick={() => setRestockOpen(true)}
+                                label="Inventory Health"
+                                value={`${inv.total_skus} SKUs`}
+                                delta={`${inv.healthy_percent}% stocked (${inv.low_stock_count} low)`}
+                            />
+                        )}
+
+                        {disp && (
+                            <AdminStatCard
+                                variant="blue"
+                                fillHeight
+                                onClick={() => setDisputesOpen(true)}
+                                label="Pending Disputes & Claims"
+                                value={`${disp.total_count} active`}
+                                delta={
+                                    disp.total_count === 0
+                                        ? 'All clear'
+                                        : `${disp.warranty_count} Warranty · ${disp.payment_count} Payment`
+                                }
+                            />
+                        )}
+                    </section>
                 )}
 
-                <div className="py-6">
-                    <AdminSectionCard title="Recent activity">
-                        <div className="grid lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-admin-border">
-                            <div className="p-5">
-                                <div className="flex items-center justify-between mb-3">
-                                    <h3 className="text-xs font-semibold text-admin-text2">Recent repairs</h3>
-                                    <button type="button" onClick={() => router.visit('/admin/repairs')} className="text-xs font-semibold text-admin-blue">
-                                        View all
-                                    </button>
-                                </div>
-                                {recentRepairs.length === 0 ? (
-                                    <AdminEmptyState icon="tools" title="No repairs yet" />
-                                ) : (
-                                    <ul className="divide-y divide-admin-border">
-                                        {recentRepairs.map((repair) => (
-                                            <li
-                                                key={repair.id}
-                                                className="flex items-center justify-between gap-2 py-2.5 cursor-pointer"
-                                                onClick={() => router.visit(`/admin/repairs/${repair.id}`)}
-                                            >
-                                                <span className="text-sm text-admin-text truncate">
-                                                    {repair.device_make} {repair.device_model}
-                                                </span>
-                                                <AdminBadge status={REPAIR_STATUS_BADGE[repair.repair_status] ?? 'neutral'}>
-                                                    {repair.repair_status.replace(/_/g, ' ')}
-                                                </AdminBadge>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                )}
+                {/* Main Analytics & Dark Inventory Split */}
+                {(executive.analytics || inv) && (
+                    <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                        {executive.analytics && (
+                            <div className={inv ? 'lg:col-span-8 flex flex-col' : 'lg:col-span-12 flex flex-col'}>
+                                <AnalyticsPanel
+                                    rangeLabel={RANGE_SHORT_LABELS[executive.range]}
+                                    revenue={rev}
+                                    analytics={executive.analytics}
+                                    repairsSummary={rep}
+                                    secondaryColor={secondaryColor}
+                                    primaryColor={primaryColor}
+                                    canViewSales={Boolean(quickActions.canViewSales)}
+                                    canViewRepairs={Boolean(quickActions.canViewRepairs)}
+                                />
                             </div>
+                        )}
 
-                            <div className="p-5">
-                                <div className="flex items-center justify-between mb-3">
-                                    <h3 className="text-xs font-semibold text-admin-text2">Recent sales</h3>
-                                    <button type="button" onClick={() => router.visit('/admin/sales')} className="text-xs font-semibold text-admin-blue">
-                                        View all
-                                    </button>
-                                </div>
-                                {recentSales.length === 0 ? (
-                                    <AdminEmptyState icon="receipt" title="No sales yet" />
-                                ) : (
-                                    <ul className="divide-y divide-admin-border">
-                                        {recentSales.map((sale) => (
-                                            <li
-                                                key={sale.id}
-                                                className="flex items-center justify-between gap-2 py-2.5 cursor-pointer"
-                                                onClick={() => router.visit(`/admin/sales/${sale.id}`)}
-                                            >
-                                                <span className="text-sm text-admin-text truncate">
-                                                    {sale.customer_id ? (sale.customer_name ?? 'Customer') : (sale.walk_in_name ?? 'Walk-in')}
-                                                </span>
-                                                <span className="text-sm font-mono text-admin-text">{formatNaira(sale.total_minor)}</span>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                )}
+                        {inv && (
+                            <div className={executive.analytics ? 'lg:col-span-4 flex flex-col' : 'lg:col-span-12 flex flex-col'}>
+                                <DarkInventoryCard inventory={inv} onOpenRestock={() => setRestockOpen(true)} />
                             </div>
-                        </div>
-                    </AdminSectionCard>
-                </div>
-
-                {loginActivity !== null && (
-                    <div className="pt-6">
-                        <AdminSectionCard title="Login activity">
-                            <div className="p-5">
-                                {loginActivity.length === 0 ? (
-                                    <AdminEmptyState icon="box-arrow-in-right" title="No login activity yet" />
-                                ) : (
-                                    <ul className="divide-y divide-admin-border">
-                                        {loginActivity.map((event) => {
-                                            const isLogin = event.event_type === 'StaffLoggedIn';
-
-                                            return (
-                                                <li key={event.id} className="flex items-center justify-between gap-3 py-2.5">
-                                                    <div className="flex items-center gap-2.5 min-w-0">
-                                                        <Icon
-                                                            name={isLogin ? 'box-arrow-in-right' : 'box-arrow-right'}
-                                                            className={isLogin ? 'text-admin-green' : 'text-admin-text3'}
-                                                        />
-                                                        <div className="min-w-0">
-                                                            <div className="text-sm text-admin-text truncate">
-                                                                {event.actor_name ?? 'Staff member'}
-                                                                <span className="text-admin-text3 font-normal"> {isLogin ? 'logged in' : 'logged out'}</span>
-                                                            </div>
-                                                            <div className="text-xs text-admin-text3 truncate">
-                                                                {event.shop_names.join(', ') || 'No shop'}
-                                                                {event.ip_address && ` · ${event.ip_address}`}
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                    <span className="text-xs text-admin-text3 shrink-0">{new Date(event.created_at).toLocaleString()}</span>
-                                                </li>
-                                            );
-                                        })}
-                                    </ul>
-                                )}
-                            </div>
-                        </AdminSectionCard>
-                    </div>
+                        )}
+                    </section>
                 )}
+
+                {/* Operational Tables: Live Repair Queue + Recent POS Sales & Branch Performance */}
+                {(quickActions.canViewRepairs || quickActions.canViewSales || executive.branches.length > 0) && (
+                    <section className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+                        {quickActions.canViewRepairs && (
+                            <div
+                                id="live-repair-queue"
+                                className={
+                                    quickActions.canViewSales || executive.branches.length > 0
+                                        ? 'xl:col-span-7'
+                                        : 'xl:col-span-12'
+                                }
+                            >
+                                <RepairQueuePanel
+                                    repairs={executive.repair_queue}
+                                    filter={repairFilter}
+                                    onFilterChange={setRepairFilter}
+                                    onSelectRepair={setActiveRepair}
+                                />
+                            </div>
+                        )}
+
+                        {(quickActions.canViewSales || executive.branches.length > 0) && (
+                            <div className={quickActions.canViewRepairs ? 'xl:col-span-5' : 'xl:col-span-12'}>
+                                <SalesAndBranchesPanel
+                                    recentSales={executive.recent_sales}
+                                    branches={executive.branches}
+                                    activeShopId={quickActions.activeShopId}
+                                    canCreateSale={quickActions.canCreateSale}
+                                    canViewSales={Boolean(quickActions.canViewSales)}
+                                    onInspectReceipt={setActiveSale}
+                                    onOpenBranchInspector={(id) => openBranchInspector(id)}
+                                />
+                            </div>
+                        )}
+                    </section>
+                )}
+
+                {/* Security & Login Activity (gated strictly on audit.view) */}
+                {loginActivity !== null && <LoginActivityPanel events={loginActivity} />}
+                </div>
             </div>
+
+            {/* Interactive Slide-Over & Modals */}
+            <RepairInspectorDrawer repair={activeRepair} onClose={() => setActiveRepair(null)} />
+
+            <DigitalReceiptModal
+                sale={activeSale}
+                onClose={() => setActiveSale(null)}
+                appName={app_name ?? 'AfProsPos'}
+            />
+
+            <LowStockModal
+                open={restockOpen}
+                onClose={() => setRestockOpen(false)}
+                items={inv?.low_stock_items ?? []}
+            />
+
+            <BranchInspectorModal
+                open={branchModalOpen}
+                onClose={() => setBranchModalOpen(false)}
+                branches={executive.branches}
+                initialShopId={branchModalShopId}
+                rangeLabel={executive.range_label}
+            />
+
+            {disp && (
+                <DisputesClaimsModal open={disputesOpen} onClose={() => setDisputesOpen(false)} disputes={disp} />
+            )}
+
+            <CommandPaletteModal
+                open={commandOpen}
+                onClose={() => setCommandOpen(false)}
+                repairs={executive.repair_queue}
+                sales={executive.recent_sales}
+                branches={executive.branches}
+                isOwner={Boolean(
+                    shopSwitcher?.accessible && shopSwitcher.accessible.length > 1 && quickActions.activeShopId === null,
+                )}
+                canCreateRepair={quickActions.canCreateRepair}
+                canCreateSale={quickActions.canCreateSale}
+                canViewInventory={Boolean(quickActions.canViewInventory)}
+                onSelectRepair={setActiveRepair}
+                onSelectSale={setActiveSale}
+                onOpenRestock={() => setRestockOpen(true)}
+                onOpenBranches={() => openBranchInspector()}
+            />
         </AdminShell>
     );
 }

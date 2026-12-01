@@ -58,9 +58,7 @@ final class RepairJobDetailQuery
 
         $diagnosisCase = $job->diagnosis_case_id !== null ? DiagnosisCaseRecord::query()->find($job->diagnosis_case_id) : null;
         $diagnosisTechnicianStaffId = $job->diagnosis_technician_staff_id ?? $diagnosisCase?->diagnosis_technician_staff_id;
-        $salesRepStaffId = $job->sales_rep_staff_id
-            ?? $diagnosisCase?->created_by_staff_id
-            ?? $this->createdByStaffIdFromAudit($repairJobId);
+        $salesRepStaffId = $job->sales_rep_staff_id ?? $diagnosisCase?->sales_rep_staff_id;
         $canViewDeviceLock = $viewerIsOwner || ($viewingStaffId !== null && ($viewingStaffId === $job->technician_staff_id || $viewingStaffId === $diagnosisTechnicianStaffId));
 
         $diagnoses = RepairDiagnosisRecord::query()
@@ -382,19 +380,6 @@ final class RepairJobDetailQuery
             ->value('created_at');
 
         return $createdAt?->toIso8601String();
-    }
-
-    private function createdByStaffIdFromAudit(int $repairJobId): ?int
-    {
-        $staffId = AuditLogRecord::query()
-            ->where('module', 'Repair')
-            ->where('event_type', 'RepairJobCreated')
-            ->where('subject_type', 'repair_job')
-            ->where('subject_id', $repairJobId)
-            ->latest('id')
-            ->value('actor_staff_id');
-
-        return $staffId !== null ? (int) $staffId : null;
     }
 
     /** @return array{service_charge_minor: int|null, refund_due_minor: int|null} */

@@ -11,6 +11,7 @@ import FaultPicker, { FaultSearchResult } from '../../../Features/Repairs/FaultP
 import { formatNaira } from '../../../lib/money';
 
 type Technician = { id: number; name: string };
+type SalesRep = { id: number; name: string };
 type RevealedFault = { id: number; device_problem_tag_id: number | null; common_component_id: number | null; label: string; notes: string | null };
 type DiagnosisCase = {
     id: number;
@@ -29,7 +30,7 @@ type DiagnosisCase = {
     device_lock_value: string | null;
     reported_issue: string | null;
     diagnosis_technician_staff_id: number | null;
-    created_by_staff_id: number | null;
+    sales_rep_staff_id: number | null;
     sales_rep_name: string | null;
     status: string;
     outcome: string | null;
@@ -54,6 +55,7 @@ interface Props {
     diagnosisCase: DiagnosisCase;
     shop: { id: number; name: string } | null;
     technicians: Technician[];
+    salesReps: SalesRep[];
     relatedRepairs: RelatedRepair[];
 }
 
@@ -66,9 +68,11 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
     );
 }
 
-export default function DiagnosisCaseShow({ diagnosisCase, shop, technicians, relatedRepairs }: Props) {
+export default function DiagnosisCaseShow({ diagnosisCase, shop, technicians, salesReps, relatedRepairs }: Props) {
     const [technicianId, setTechnicianId] = useState(diagnosisCase.diagnosis_technician_staff_id?.toString() ?? '');
     const [assignedTechnicianId, setAssignedTechnicianId] = useState(diagnosisCase.diagnosis_technician_staff_id?.toString() ?? '');
+    const [salesRepId, setSalesRepId] = useState(diagnosisCase.sales_rep_staff_id?.toString() ?? '');
+    const [assignedSalesRepId, setAssignedSalesRepId] = useState(diagnosisCase.sales_rep_staff_id?.toString() ?? '');
     const [repairTechnicianId, setRepairTechnicianId] = useState(diagnosisCase.diagnosis_technician_staff_id?.toString() ?? '');
     const [customFault, setCustomFault] = useState('');
     const [addingCustomFault, setAddingCustomFault] = useState(false);
@@ -91,12 +95,18 @@ export default function DiagnosisCaseShow({ diagnosisCase, shop, technicians, re
     const openRepair = relatedRepairs.find((repair) => !['completed', 'unrepairable', 'expired_cancelled', 'cancelled'].includes(repair.status));
     const hasCompletedRepair = relatedRepairs.some((repair) => repair.status === 'completed');
     const assignedTechnicianName = technicians.find((technician) => String(technician.id) === assignedTechnicianId)?.name ?? 'Unassigned';
+    const assignedSalesRepName = salesReps.find((rep) => String(rep.id) === assignedSalesRepId)?.name ?? diagnosisCase.sales_rep_name ?? 'Unassigned';
 
     useEffect(() => {
         setAssignedTechnicianId(diagnosisCase.diagnosis_technician_staff_id?.toString() ?? '');
         setTechnicianId(diagnosisCase.diagnosis_technician_staff_id?.toString() ?? '');
         setRepairTechnicianId(diagnosisCase.diagnosis_technician_staff_id?.toString() ?? '');
     }, [diagnosisCase.diagnosis_technician_staff_id]);
+
+    useEffect(() => {
+        setAssignedSalesRepId(diagnosisCase.sales_rep_staff_id?.toString() ?? '');
+        setSalesRepId(diagnosisCase.sales_rep_staff_id?.toString() ?? '');
+    }, [diagnosisCase.sales_rep_staff_id]);
 
     function assignTechnician(e: FormEvent) {
         e.preventDefault();
@@ -108,6 +118,20 @@ export default function DiagnosisCaseShow({ diagnosisCase, shop, technicians, re
                 preserveScroll: true,
                 preserveState: true,
                 onSuccess: () => setAssignedTechnicianId(technicianId),
+            },
+        );
+    }
+
+    function assignSalesRep(e: FormEvent) {
+        e.preventDefault();
+        if (!salesRepId) return;
+        router.post(
+            `/admin/repairs/diagnosis-cases/${diagnosisCase.id}/assign-sales-rep`,
+            { sales_rep_staff_id: salesRepId },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onSuccess: () => setAssignedSalesRepId(salesRepId),
             },
         );
     }
@@ -229,6 +253,14 @@ export default function DiagnosisCaseShow({ diagnosisCase, shop, technicians, re
                         <AdminButton type="submit" variant="neutral" disabled={!technicianId}>Assign</AdminButton>
                     </form>
 
+                    <form onSubmit={assignSalesRep} className="flex flex-col gap-2 py-4 border-b border-admin-border">
+                        <AdminSelect label={assignedSalesRepId ? 'Reassign sales rep' : 'Assign sales rep'} value={salesRepId} onChange={(e) => setSalesRepId(e.target.value)}>
+                            <option value="">Select sales rep...</option>
+                            {salesReps.map((rep) => <option key={rep.id} value={rep.id}>{rep.name}</option>)}
+                        </AdminSelect>
+                        <AdminButton type="submit" variant="neutral" disabled={!salesRepId}>{assignedSalesRepId ? 'Reassign' : 'Assign'}</AdminButton>
+                    </form>
+
                     <form onSubmit={saveResult} className="flex flex-col gap-3 py-4 border-b border-admin-border">
                         <AdminSelect label="Diagnosis outcome" value={data.outcome} onChange={(e) => changeDiagnosisField('outcome', e.target.value)} error={errors.outcome}>
                             <option value="repairable">Repairable</option>
@@ -336,7 +368,7 @@ export default function DiagnosisCaseShow({ diagnosisCase, shop, technicians, re
                     <Row label="Shop" value={shop?.name ?? 'Unknown shop'} />
                     <Row label="Device" value={`${diagnosisCase.device_make} ${diagnosisCase.device_model}`} />
                     <Row label="IMEI / serial" value={diagnosisCase.device_imei_serial ?? 'Not recorded'} />
-                    <Row label="Sales rep" value={diagnosisCase.sales_rep_name ?? 'Not recorded'} />
+                    <Row label="Sales rep" value={assignedSalesRepName} />
                     <Row label="Diagnosis technician" value={assignedTechnicianName} />
                     <Row label="Device lock" value={!diagnosisCase.device_lock_present ? 'None set' : diagnosisCase.device_lock_visible_to_you ? diagnosisCase.device_lock_value : 'Set - hidden from you'} />
                     <Row

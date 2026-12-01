@@ -16,6 +16,8 @@ interface SiteAppearanceProps {
     hasCustomFavicon: boolean;
     adminThemeAccent: string;
     adminThemeDefault: string;
+    adminThemeSecondary: string;
+    adminThemeSecondaryDefault: string;
 }
 
 const HEX = /^#[0-9A-Fa-f]{6}$/;
@@ -173,81 +175,129 @@ function SiteFaviconSection({ faviconUrl, hasCustomFavicon }: { faviconUrl: stri
  * area. The landing page's own "Accent" colour row has been removed from the
  * list below for this reason — it would otherwise look editable but do nothing.
  */
-function SiteThemeSection({ accent, defaultAccent }: { accent: string; defaultAccent: string }) {
+function SiteThemeSection({
+    accent,
+    defaultAccent,
+    secondary,
+    defaultSecondary,
+}: {
+    accent: string;
+    defaultAccent: string;
+    secondary: string;
+    defaultSecondary: string;
+}) {
     const confirm = useConfirm();
-    const [draft, setDraft] = useState(accent);
+    const [draftAccent, setDraftAccent] = useState(accent);
+    const [draftSecondary, setDraftSecondary] = useState(secondary);
     const [busy, setBusy] = useState(false);
 
-    const valid = HEX.test(draft);
-    const dirty = draft !== accent;
+    const accentValid = HEX.test(draftAccent);
+    const secondaryValid = HEX.test(draftSecondary);
+    const valid = accentValid && secondaryValid;
+    const dirty = draftAccent !== accent || draftSecondary !== secondary;
 
     function save() {
         setBusy(true);
-        router.put('/admin/settings/appearance/admin-theme', { accent: draft }, {
-            preserveScroll: true,
-            onFinish: () => setBusy(false),
-        });
+        router.put(
+            '/admin/settings/appearance/admin-theme',
+            { accent: draftAccent, secondary: draftSecondary },
+            {
+                preserveScroll: true,
+                onFinish: () => setBusy(false),
+            },
+        );
     }
 
     async function reset() {
         const confirmed = await confirm({
             kind: 'warning',
-            title: 'Reset the site theme colour?',
-            body: 'Every button, active state, and highlight across the admin panel, customer portal, and landing page goes back to the original blue.',
+            title: 'Reset the site theme colours?',
+            body: 'Primary and secondary colours across the admin panel, customer portal, and landing page go back to the defaults.',
             confirmLabel: 'Reset',
         });
 
         if (confirmed) {
-            setDraft(defaultAccent);
+            setDraftAccent(defaultAccent);
+            setDraftSecondary(defaultSecondary);
             router.delete('/admin/settings/appearance/admin-theme', { preserveScroll: true });
         }
     }
 
     return (
         <div className="mb-8 pb-8 border-b border-admin-border">
-            <h2 className="text-sm font-semibold text-admin-text mb-3">Site theme colour</h2>
-            <p className="text-xs text-admin-text3 mb-3">
-                One colour for the whole site — admin panel, customer portal, and the public landing page.
+            <h2 className="text-sm font-semibold text-admin-text mb-1">Site theme colours</h2>
+            <p className="text-xs text-admin-text3 mb-4">
+                Primary and secondary colours used across the admin panel, dashboard highlights, customer portal, and landing page.
             </p>
-            <div className="flex items-center gap-4 flex-wrap">
-                <input
-                    type="color"
-                    aria-label="Site accent colour"
-                    value={valid ? draft : defaultAccent}
-                    onChange={(e) => setDraft(e.target.value.toUpperCase())}
-                    className="h-9 w-12 shrink-0 cursor-pointer rounded-admin-button border border-admin-border-strong bg-transparent p-0.5"
-                />
-                <input
-                    type="text"
-                    aria-label="Site accent colour hex value"
-                    value={draft}
-                    maxLength={7}
-                    onChange={(e) => setDraft(e.target.value)}
-                    className={`w-28 border rounded-admin-button px-2 py-1.5 font-mono text-sm text-admin-text outline-none focus:ring-2 focus:ring-admin-focus ${
-                        valid ? 'border-admin-border-strong' : 'border-admin-border-danger'
-                    }`}
-                />
-                <span
-                    className="inline-flex items-center rounded-admin-button px-4 py-2 text-sm font-semibold text-white"
-                    style={{ background: valid ? draft : defaultAccent }}
-                >
-                    Preview button
-                </span>
-                <div className="flex items-center gap-2 ml-auto">
-                    <AdminButton type="button" onClick={save} disabled={!dirty || !valid || busy}>
-                        {busy ? 'Saving…' : 'Save colour'}
-                    </AdminButton>
-                    <AdminButton type="button" variant="danger" onClick={reset}>
-                        Reset
-                    </AdminButton>
+            <div className="space-y-4">
+                <div className="flex items-center gap-4 flex-wrap">
+                    <span className="w-24 text-xs font-semibold text-admin-text2 shrink-0">Primary</span>
+                    <input
+                        type="color"
+                        aria-label="Site accent colour"
+                        value={accentValid ? draftAccent : defaultAccent}
+                        onChange={(e) => setDraftAccent(e.target.value.toUpperCase())}
+                        className="h-9 w-12 shrink-0 cursor-pointer rounded-admin-button border border-admin-border-strong bg-transparent p-0.5"
+                    />
+                    <input
+                        type="text"
+                        aria-label="Site accent colour hex value"
+                        value={draftAccent}
+                        maxLength={7}
+                        onChange={(e) => setDraftAccent(e.target.value)}
+                        className={`w-28 border rounded-admin-button px-2 py-1.5 font-mono text-sm text-admin-text outline-none focus:ring-2 focus:ring-admin-focus ${
+                            accentValid ? 'border-admin-border-strong' : 'border-admin-border-danger'
+                        }`}
+                    />
+                    <span
+                        className="inline-flex items-center rounded-admin-button px-4 py-2 text-sm font-semibold text-white"
+                        style={{ background: accentValid ? draftAccent : defaultAccent }}
+                    >
+                        Primary button
+                    </span>
+                </div>
+
+                <div className="flex items-center gap-4 flex-wrap">
+                    <span className="w-24 text-xs font-semibold text-admin-text2 shrink-0">Secondary</span>
+                    <input
+                        type="color"
+                        aria-label="Site secondary colour"
+                        value={secondaryValid ? draftSecondary : defaultSecondary}
+                        onChange={(e) => setDraftSecondary(e.target.value.toUpperCase())}
+                        className="h-9 w-12 shrink-0 cursor-pointer rounded-admin-button border border-admin-border-strong bg-transparent p-0.5"
+                    />
+                    <input
+                        type="text"
+                        aria-label="Site secondary colour hex value"
+                        value={draftSecondary}
+                        maxLength={7}
+                        onChange={(e) => setDraftSecondary(e.target.value)}
+                        className={`w-28 border rounded-admin-button px-2 py-1.5 font-mono text-sm text-admin-text outline-none focus:ring-2 focus:ring-admin-secondary-focus ${
+                            secondaryValid ? 'border-admin-border-strong' : 'border-admin-border-danger'
+                        }`}
+                    />
+                    <span
+                        className="inline-flex items-center rounded-admin-button px-4 py-2 text-sm font-semibold text-white"
+                        style={{ background: secondaryValid ? draftSecondary : defaultSecondary }}
+                    >
+                        Secondary button
+                    </span>
+                    <div className="flex items-center gap-2 ml-auto">
+                        <AdminButton type="button" onClick={save} disabled={!dirty || !valid || busy}>
+                            {busy ? 'Saving…' : 'Save colours'}
+                        </AdminButton>
+                        <AdminButton type="button" variant="danger" onClick={reset}>
+                            Reset
+                        </AdminButton>
+                    </div>
                 </div>
             </div>
-            {!valid && <p className="text-xs text-admin-red mt-2">Must be six hex digits, like #1E56E8.</p>}
+            {!valid && <p className="text-xs text-admin-red mt-2">Both colours must be six hex digits, like #1E56E8.</p>}
         </div>
     );
 }
 
-/** Settings → Site appearance. Changes the site logo, the admin UI's accent colour, and the landing page's colours; the page itself is unchanged apart from its palette. */
+/** Settings → Site appearance. Changes the site logo, the admin UI's accent colours, and the landing page's colours; the page itself is unchanged apart from its palette. */
 export default function SiteAppearanceIndex({
     palette,
     defaults,
@@ -257,6 +307,8 @@ export default function SiteAppearanceIndex({
     hasCustomFavicon,
     adminThemeAccent,
     adminThemeDefault,
+    adminThemeSecondary,
+    adminThemeSecondaryDefault,
 }: SiteAppearanceProps) {
     const confirm = useConfirm();
     const [draft, setDraft] = useState<WelcomePalette>(palette);
@@ -305,7 +357,12 @@ export default function SiteAppearanceIndex({
 
             <SiteFaviconSection faviconUrl={faviconUrl} hasCustomFavicon={hasCustomFavicon} />
 
-            <SiteThemeSection accent={adminThemeAccent} defaultAccent={adminThemeDefault} />
+            <SiteThemeSection
+                accent={adminThemeAccent}
+                defaultAccent={adminThemeDefault}
+                secondary={adminThemeSecondary}
+                defaultSecondary={adminThemeSecondaryDefault}
+            />
 
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-8 items-start">
                 <div>

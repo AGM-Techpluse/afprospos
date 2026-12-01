@@ -11,11 +11,16 @@ import { useLayoutEffect } from 'react';
  * every derived token (soft/hover/focus, and --ui-accent/--ui-info which
  * read --a-blue under [data-theme="admin"]) recomputes correctly.
  */
-export function useSiteThemeAccent(accent: string | undefined): void {
+export function useSiteThemeAccent(accent: string | undefined, secondary?: string | undefined): void {
     useLayoutEffect(() => {
-        if (!accent) return;
+        if (accent) {
+            document.documentElement.style.setProperty('--a-blue', accent);
+            document.documentElement.style.setProperty('--c-blue', accent);
+        }
 
-        document.documentElement.style.setProperty('--a-blue', accent);
-        document.documentElement.style.setProperty('--c-blue', accent);
-    }, [accent]);
+        if (secondary) {
+            document.documentElement.style.setProperty('--a-secondary', secondary);
+            document.documentElement.style.setProperty('--c-secondary', secondary);
+        }
+    }, [accent, secondary]);
 }

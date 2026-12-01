@@ -16,7 +16,7 @@ export default function InventorySubNav() {
 
     return (
         <div
-            className="flex items-center gap-1 border-b border-admin-border mb-6 -mt-1 overflow-x-auto"
+            className="admin-subnav flex items-center gap-1 border-b border-admin-border mb-6 -mt-5 sm:-mt-7 overflow-x-auto"
             style={{ WebkitOverflowScrolling: 'touch', overscrollBehaviorX: 'contain' }}
         >
 

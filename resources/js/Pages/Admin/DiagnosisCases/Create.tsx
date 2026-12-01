@@ -15,9 +15,11 @@ import { CommonComponentsPicker, CommonComponentOption } from '../../../Features
 
 type Shop = { id: number; name: string; is_warehouse?: boolean };
 type Technician = { id: number; name: string };
+type SalesRep = { id: number; name: string };
 
 interface Props {
     technicians: Technician[];
+    salesReps: SalesRep[];
     deviceCatalog: DeviceType[];
     commonComponents: CommonComponentOption[];
 }
@@ -32,13 +34,15 @@ function PreviewRow({ label, value, dim = false }: { label: string; value: React
     );
 }
 
-export default function DiagnosisCaseCreate({ technicians, deviceCatalog, commonComponents }: Props) {
+export default function DiagnosisCaseCreate({ technicians, salesReps, deviceCatalog, commonComponents }: Props) {
     // Already shared on every Admin page by HandleInertiaRequests — avoids a second, redundant query for the same accessible-shops list.
     const shops: Shop[] = (usePage().props as any).shopSwitcher?.accessible ?? [];
     const intakeShops = shops.filter((shop) => !shop.is_warehouse);
     const [customer, setCustomer] = useState<CustomerSearchResult | null>(null);
     const [availableTechnicians, setAvailableTechnicians] = useState(technicians);
     const [techniciansLoading, setTechniciansLoading] = useState(false);
+    const [availableSalesReps, setAvailableSalesReps] = useState(salesReps);
+    const [salesRepsLoading, setSalesRepsLoading] = useState(false);
     /** Only for the preview card — device_make/device_model already carry brand/model for submission, but the type label itself isn't part of the payload. */
     const [deviceTypeLabel, setDeviceTypeLabel] = useState('');
     const { data, setData, post, processing, errors } = useForm({
@@ -49,6 +53,7 @@ export default function DiagnosisCaseCreate({ technicians, deviceCatalog, common
         walk_in_email: '',
         device_model_id: '',
         diagnosis_technician_staff_id: '',
+        sales_rep_staff_id: '',
         device_make: '',
         device_model: '',
         reported_issue: '',
@@ -64,13 +69,16 @@ export default function DiagnosisCaseCreate({ technicians, deviceCatalog, common
     useEffect(() => {
         if (data.shop_id === '') {
             setAvailableTechnicians([]);
+            setAvailableSalesReps([]);
             setData('diagnosis_technician_staff_id', '');
+            setData('sales_rep_staff_id', '');
 
             return;
         }
 
         const controller = new AbortController();
         setTechniciansLoading(true);
+        setSalesRepsLoading(true);
 
         fetch(`/admin/repairs/diagnosis-cases/technicians?shop_id=${encodeURIComponent(data.shop_id)}`, {
             headers: { Accept: 'application/json' },
@@ -102,6 +110,39 @@ export default function DiagnosisCaseCreate({ technicians, deviceCatalog, common
             .finally(() => {
                 if (!controller.signal.aborted) {
                     setTechniciansLoading(false);
+                }
+            });
+
+        fetch(`/admin/repairs/diagnosis-cases/sales-reps?shop_id=${encodeURIComponent(data.shop_id)}`, {
+            headers: { Accept: 'application/json' },
+            signal: controller.signal,
+        })
+            .then((response) => {
+                if (!response.ok) {
+                    throw new Error('Unable to load sales reps.');
+                }
+
+                return response.json() as Promise<{ salesReps: SalesRep[] }>;
+            })
+            .then(({ salesReps: nextSalesReps }) => {
+                setAvailableSalesReps(nextSalesReps);
+                const selectedStillAvailable = nextSalesReps.some(
+                    (rep) => String(rep.id) === data.sales_rep_staff_id,
+                );
+
+                if (!selectedStillAvailable) {
+                    setData('sales_rep_staff_id', '');
+                }
+            })
+            .catch((error: unknown) => {
+                if (!(error instanceof DOMException && error.name === 'AbortError')) {
+                    setAvailableSalesReps([]);
+                    setData('sales_rep_staff_id', '');
+                }
+            })
+            .finally(() => {
+                if (!controller.signal.aborted) {
+                    setSalesRepsLoading(false);
                 }
             });
 
@@ -138,6 +179,7 @@ export default function DiagnosisCaseCreate({ technicians, deviceCatalog, common
 
     const modelRequired = data.device_model_id === '';
     const technicianName = availableTechnicians.find((technician) => String(technician.id) === data.diagnosis_technician_staff_id)?.name ?? null;
+    const salesRepName = availableSalesReps.find((rep) => String(rep.id) === data.sales_rep_staff_id)?.name ?? null;
     const displayName = customer?.name ?? (data.walk_in_name.trim() || null);
     const displayPhone = customer?.phone ?? (data.walk_in_phone.trim() || null);
     const displayEmail = customer?.email ?? (data.walk_in_email.trim() || null);
@@ -170,6 +212,11 @@ export default function DiagnosisCaseCreate({ technicians, deviceCatalog, common
                     <AdminSelect label="Diagnosis technician" value={data.diagnosis_technician_staff_id} onChange={(e) => setData('diagnosis_technician_staff_id', e.target.value)} error={errors.diagnosis_technician_staff_id} disabled={techniciansLoading}>
                         <option value="">{techniciansLoading ? 'Loading technicians...' : 'Assign later'}</option>
                         {availableTechnicians.map((technician) => <option key={technician.id} value={technician.id}>{technician.name}</option>)}
+                    </AdminSelect>
+
+                    <AdminSelect label="Sales rep (overseeing job)" value={data.sales_rep_staff_id} onChange={(e) => setData('sales_rep_staff_id', e.target.value)} error={errors.sales_rep_staff_id} disabled={salesRepsLoading}>
+                        <option value="">{salesRepsLoading ? 'Loading sales reps...' : 'Assign later'}</option>
+                        {availableSalesReps.map((rep) => <option key={rep.id} value={rep.id}>{rep.name}</option>)}
                     </AdminSelect>
 
                     <div className="bg-admin-surface border border-admin-border rounded-admin-card p-4 mb-4">
@@ -258,8 +305,9 @@ export default function DiagnosisCaseCreate({ technicians, deviceCatalog, common
                             )}
                         </div>
 
-                        {/* Technician */}
-                        <div className="p-5 border-t border-admin-border">
+                        {/* Staff */}
+                        <div className="p-5 border-t border-admin-border flex flex-col gap-1">
+                            <PreviewRow label="Sales rep:" value={salesRepName ?? 'Unassigned'} />
                             <PreviewRow label="Technician:" value={technicianName ?? 'Unassigned'} />
                         </div>
                     </div>

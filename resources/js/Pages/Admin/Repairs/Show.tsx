@@ -88,12 +88,14 @@ type RepairDetail = {
 };
 
 type Technician = { id: number; name: string };
+type SalesRep = { id: number; name: string };
 type Shop = { id: number; name: string };
 
 interface RepairShowProps {
     repair: RepairDetail;
     shop: Shop | null;
     technicians: Technician[];
+    salesReps: SalesRep[];
     canApprovePayment: boolean;
     canAuthorize: boolean;
     canTransferRepair: boolean;
@@ -107,7 +109,7 @@ const DEVICE_LOCK_EDITABLE_STATUSES_EXCLUDED = ['handover', 'completed', 'cancel
 /** Mirrors RepairJob::assertSupplementalQuoteRequestable()'s exact status gate. */
 const SUPPLEMENTAL_QUOTE_REQUESTABLE_STATUSES = ['in_progress', 'awaiting_parts', 'qc_pending', 'handover'];
 
-export default function RepairShow({ repair, shop, technicians, canApprovePayment, canAuthorize, canTransferRepair }: RepairShowProps) {
+export default function RepairShow({ repair, shop, technicians, salesReps, canApprovePayment, canAuthorize, canTransferRepair }: RepairShowProps) {
     // Already shared on every Admin page by HandleInertiaRequests — avoids a second, redundant query for the same accessible-shops list.
     const shops: Shop[] = (usePage().props as any).shopSwitcher?.accessible ?? [];
     const confirm = useConfirm();
@@ -126,6 +128,7 @@ export default function RepairShow({ repair, shop, technicians, canApprovePaymen
     const [serviceCharge, setServiceCharge] = useState('');
     const [settlementState, setSettlementState] = useState('pending_decision');
     const [technicianId, setTechnicianId] = useState(repair.technician_staff_id?.toString() ?? '');
+    const [salesRepId, setSalesRepId] = useState(repair.sales_rep_staff_id?.toString() ?? '');
     const [editingLock, setEditingLock] = useState(false);
     const [lockType, setLockType] = useState<DeviceLockType>(repair.device_lock_type);
     const [lockValue, setLockValue] = useState(repair.device_lock_value ?? '');
@@ -184,6 +187,12 @@ export default function RepairShow({ repair, shop, technicians, canApprovePaymen
         post(`/admin/repairs/${repair.id}/assign-technician`, { technician_staff_id: technicianId });
     }
 
+    function assignSalesRep(e: FormEvent) {
+        e.preventDefault();
+        if (!salesRepId) return;
+        post(`/admin/repairs/${repair.id}/assign-sales-rep`, { sales_rep_staff_id: salesRepId });
+    }
+
     function transferRepair(e: FormEvent) {
         e.preventDefault();
         if (!transferShopId) return;
@@ -195,6 +204,7 @@ export default function RepairShow({ repair, shop, technicians, canApprovePaymen
     }
 
     const assignedTechnicianName = technicians.find((t) => t.id === repair.technician_staff_id)?.name;
+    const assignedSalesRepName = salesReps.find((rep) => rep.id === repair.sales_rep_staff_id)?.name;
     const diagnosisFee = repair.diagnosis_fee;
     const reservedPartsCount = repair.part_reservations.filter((part) => part.status === 'reserved').length;
     const canShowRepairTransfer =
@@ -446,6 +456,26 @@ export default function RepairShow({ repair, shop, technicians, canApprovePaymen
         </form>
     );
 
+    const assignSalesRepBlock = !['completed', 'unrepairable', 'expired_cancelled', 'cancelled'].includes(repair.repair_status) && (
+        <form onSubmit={assignSalesRep} className="flex flex-col gap-2 border-b border-admin-border pb-3 mb-1">
+            <AdminSelect
+                label={repair.sales_rep_staff_id ? 'Reassign sales rep' : 'Assign sales rep'}
+                value={salesRepId}
+                onChange={(e) => setSalesRepId(e.target.value)}
+            >
+                <option value="">Select a sales rep…</option>
+                {salesReps.map((rep) => (
+                    <option key={rep.id} value={rep.id}>
+                        {rep.name}
+                    </option>
+                ))}
+            </AdminSelect>
+            <AdminButton type="submit" variant="neutral" isLoading={processing} disabled={!salesRepId}>
+                {repair.sales_rep_staff_id ? 'Reassign' : 'Assign'}
+            </AdminButton>
+        </form>
+    );
+
     const transferBlock = canShowRepairTransfer && (
         <form onSubmit={transferRepair} className="flex flex-col gap-2 border-t border-admin-border pt-3">
             <label className="text-xs font-semibold text-admin-text">Transfer repair work</label>
@@ -522,7 +552,7 @@ export default function RepairShow({ repair, shop, technicians, canApprovePaymen
         </div>
     );
 
-    const hasMoreActions = Boolean(partsBlock || assignTechnicianBlock || transferBlock || cancelBlock);
+    const hasMoreActions = Boolean(partsBlock || assignTechnicianBlock || assignSalesRepBlock || transferBlock || cancelBlock);
 
     return (
         <AdminShell>
@@ -652,7 +682,7 @@ export default function RepairShow({ repair, shop, technicians, canApprovePaymen
 
                     <AdminDetailRow
                         label="Sales rep"
-                        value={repair.sales_rep_name ?? 'Not recorded'}
+                        value={repair.sales_rep_name ?? assignedSalesRepName ?? 'Unassigned'}
                     />
                     <AdminDetailRow
                         label="Diagnosis technician"
@@ -938,6 +968,7 @@ export default function RepairShow({ repair, shop, technicians, canApprovePaymen
                                 <div className="flex flex-col gap-2 pb-6">
                                     {partsBlock}
                                     {assignTechnicianBlock}
+                                    {assignSalesRepBlock}
                                     {transferBlock}
                                     {cancelBlock}
                                 </div>

@@ -3,7 +3,7 @@ import { Link } from '@inertiajs/react';
 import Icon from '../Icons/Icon';
 
 interface AdminPageHeadProps {
-    title: string;
+    title: ReactNode;
     description?: string;
     actions?: ReactNode;
     /** Nested pages (Create/Edit/Show) pass their parent Index route here so a viewer isn't stuck relying on the browser's own back button. */
@@ -14,7 +14,7 @@ interface AdminPageHeadProps {
 /** Standard admin page header — title/description on the left, primary/secondary actions on the right (UI/UX §1.2 Principle 5 — one dominant action). */
 export default function AdminPageHead({ title, description, actions, backHref, backLabel }: AdminPageHeadProps) {
     return (
-        <div className="mb-6">
+        <div className="mb-6 pb-6 border-b border-admin-border [&:has(+_.admin-subnav)]:mb-10 sm:[&:has(+_.admin-subnav)]:mb-12 [&:has(+_.admin-subnav)]:pb-0 [&:has(+_.admin-subnav)]:border-b-0">
             {backHref && (
                 <Link
                     href={backHref}

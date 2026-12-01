@@ -11,7 +11,7 @@ export default function WarrantySubNav() {
     const { url } = usePage();
 
     return (
-        <div className="flex items-center gap-1 border-b border-admin-border mb-6 -mt-1">
+        <div className="admin-subnav flex items-center gap-1 border-b border-admin-border mb-6 -mt-5 sm:-mt-7">
             {TABS.map((tab) => {
                 const active = url === tab.href || url.startsWith(`${tab.href}/`);
 

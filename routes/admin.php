@@ -730,6 +730,10 @@ Route::prefix('admin')
             ->name('diagnosis-cases.technicians');
 
         Route::middleware('permission:repairs.create')
+            ->get('/repairs/diagnosis-cases/sales-reps', [DiagnosisCasesController::class, 'salesRepOptions'])
+            ->name('diagnosis-cases.sales-reps');
+
+        Route::middleware('permission:repairs.create')
             ->post('/repairs/diagnosis-cases', [DiagnosisCasesController::class, 'store'])
             ->name('diagnosis-cases.store');
 
@@ -747,6 +751,11 @@ Route::prefix('admin')
             ->post('/repairs/diagnosis-cases/{diagnosisCase}/assign-technician', [DiagnosisCasesController::class, 'assignTechnician'])
             ->whereNumber('diagnosisCase')
             ->name('diagnosis-cases.assign-technician');
+
+        Route::middleware('permission:repairs.assign')
+            ->post('/repairs/diagnosis-cases/{diagnosisCase}/assign-sales-rep', [DiagnosisCasesController::class, 'assignSalesRep'])
+            ->whereNumber('diagnosisCase')
+            ->name('diagnosis-cases.assign-sales-rep');
 
         Route::middleware('permission:repairs.progress')
             ->post('/repairs/diagnosis-cases/{diagnosisCase}/result', [DiagnosisCasesController::class, 'saveResult'])
@@ -889,6 +898,11 @@ Route::prefix('admin')
             ->post('/repairs/{repair}/assign-technician', [RepairsController::class, 'assignTechnician'])
             ->whereNumber('repair')
             ->name('repairs.assign-technician');
+
+        Route::middleware('permission:repairs.assign')
+            ->post('/repairs/{repair}/assign-sales-rep', [RepairsController::class, 'assignSalesRep'])
+            ->whereNumber('repair')
+            ->name('repairs.assign-sales-rep');
 
         Route::middleware('permission:repairs.edit')
             ->post('/repairs/{repair}/device-lock', [RepairsController::class, 'updateDeviceLock'])

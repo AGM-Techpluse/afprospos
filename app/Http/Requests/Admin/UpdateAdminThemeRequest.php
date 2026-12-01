@@ -17,6 +17,7 @@ final class UpdateAdminThemeRequest extends FormRequest
     {
         return [
             'accent' => ['required', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'secondary' => ['nullable', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
         ];
     }
 }

@@ -25,6 +25,10 @@
     --color-admin-blue: var(--a-blue);
     --color-admin-blue-soft: var(--a-blue-soft);
     --color-admin-blue-hover: var(--a-blue-hover);
+    --color-admin-secondary: var(--a-secondary);
+    --color-admin-secondary-soft: var(--a-secondary-soft);
+    --color-admin-secondary-hover: var(--a-secondary-hover);
+    --color-admin-secondary-focus: var(--a-secondary-focus);
     --color-admin-yellow: var(--a-yellow);
     --color-admin-yellow-soft: var(--a-yellow-soft);
     --color-admin-yellow-text: var(--a-yellow-text);
@@ -293,11 +297,6 @@
     overflow: visible;
     text-overflow: clip;
     animation: detail-label-marquee 2.8s ease-in-out infinite alternate;
-}
-
-/* Cloudflare-inspired double-border card treatment (outer border + gap + inner border) */
-.card-double-border {
-    box-shadow: 0 0 0 3px var(--a-bg), 0 0 0 4px var(--a-border);
 }
 
 @media (prefers-reduced-motion: reduce) {

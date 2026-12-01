@@ -11,6 +11,7 @@ interface AdminModalProps {
     footer?: ReactNode;
     /** Unsafe-to-interrupt operations opt out of backdrop/Escape dismissal (UI/UX §12.4), same contract as ConfirmDialog. */
     dismissible?: boolean;
+    maxWidthClass?: string;
 }
 
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])';
@@ -24,7 +25,7 @@ const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), textarea, input, se
  * content is typically a list (e.g. a bulk action's per-row inputs), not a
  * one-line prompt.
  */
-export default function AdminModal({ open, title, description, onClose, children, footer, dismissible = true }: AdminModalProps) {
+export default function AdminModal({ open, title, description, onClose, children, footer, dismissible = true, maxWidthClass = 'sm:max-w-lg' }: AdminModalProps) {
     const dialogRef = useRef<HTMLDivElement>(null);
     const previouslyFocused = useRef<HTMLElement | null>(null);
     const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
@@ -80,11 +81,11 @@ export default function AdminModal({ open, title, description, onClose, children
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="admin-modal-title"
-                className="
-                    relative bg-ui-surface w-full sm:max-w-lg
+                className={`
+                    relative bg-ui-surface w-full ${maxWidthClass}
                     rounded-t-ui-sheet sm:rounded-admin-modal
                     shadow-ui-modal max-h-[85vh] flex flex-col
-                "
+                `}
             >
                 <div className="sm:hidden w-10 h-1 rounded-full bg-admin-border mx-auto mt-3" aria-hidden="true" />
 

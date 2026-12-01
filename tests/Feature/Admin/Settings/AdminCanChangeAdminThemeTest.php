@@ -29,12 +29,14 @@ class AdminCanChangeAdminThemeTest extends TestCase
     public function test_a_saved_accent_colour_is_shared_on_every_admin_page(): void
     {
         $this->actingAs($this->owner, 'staff')
-            ->put('/admin/settings/appearance/admin-theme', ['accent' => '#F97316'])
+            ->put('/admin/settings/appearance/admin-theme', ['accent' => '#F97316', 'secondary' => '#10B981'])
             ->assertRedirect();
 
         $this->actingAs($this->owner, 'staff')
             ->get('/admin/dashboard')
-            ->assertInertia(fn ($page) => $page->where('site_theme_accent', '#F97316'));
+            ->assertInertia(fn ($page) => $page
+                ->where('site_theme_accent', '#F97316')
+                ->where('site_theme_secondary', '#10B981'));
     }
 
     public function test_a_saved_accent_colour_is_also_shared_on_the_public_landing_page(): void
@@ -51,8 +53,8 @@ class AdminCanChangeAdminThemeTest extends TestCase
     {
         $this->actingAs($this->owner, 'staff')
             ->from('/admin/settings/appearance')
-            ->put('/admin/settings/appearance/admin-theme', ['accent' => 'orange'])
-            ->assertSessionHasErrors('accent');
+            ->put('/admin/settings/appearance/admin-theme', ['accent' => 'orange', 'secondary' => 'blue'])
+            ->assertSessionHasErrors(['accent', 'secondary']);
 
         $this->assertDatabaseMissing('site_settings', ['key' => AdminThemeQuery::KEY]);
     }
@@ -61,7 +63,7 @@ class AdminCanChangeAdminThemeTest extends TestCase
     {
         SiteSettingRecord::query()->create([
             'key' => AdminThemeQuery::KEY,
-            'value' => ['accent' => '#F97316'],
+            'value' => ['accent' => '#F97316', 'secondary' => '#10B981'],
             'updated_by_staff_id' => $this->owner->id,
         ]);
 
@@ -69,6 +71,7 @@ class AdminCanChangeAdminThemeTest extends TestCase
 
         $this->assertDatabaseMissing('site_settings', ['key' => AdminThemeQuery::KEY]);
         $this->assertSame(AdminThemeQuery::defaults(), app(AdminThemeQuery::class)->resolved());
+        $this->assertSame(AdminThemeQuery::defaultSecondary(), app(AdminThemeQuery::class)->resolvedSecondary());
     }
 
     public function test_a_cashier_cannot_change_the_admin_theme_and_nothing_is_saved(): void

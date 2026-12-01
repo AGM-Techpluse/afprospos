@@ -144,6 +144,14 @@
      hover regardless of the chosen theme colour. */
   --a-blue-hover: color-mix(in oklab, var(--a-blue) 85%, black);
 
+  /* --a-secondary is the companion site accent colour configurable under
+     Settings -> Site appearance (used for highlights, secondary CTAs, and
+     analytics series alongside the primary accent). */
+  --a-secondary: #F97316;
+  --a-secondary-soft: color-mix(in oklab, var(--a-secondary) 12%, white);
+  --a-secondary-hover: color-mix(in oklab, var(--a-secondary) 85%, black);
+  --a-secondary-focus: color-mix(in oklab, var(--a-secondary) 32%, white);
+
   --a-yellow: #F5A623;
   --a-yellow-soft: #FFF6E5;
   --a-yellow-text: #9A5B00;

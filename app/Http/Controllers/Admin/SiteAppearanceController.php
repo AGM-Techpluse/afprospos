@@ -54,6 +54,8 @@ final class SiteAppearanceController
             'hasCustomFavicon' => $this->favicon->storedPath() !== null,
             'adminThemeAccent' => $this->adminTheme->resolved(),
             'adminThemeDefault' => AdminThemeQuery::defaults(),
+            'adminThemeSecondary' => $this->adminTheme->resolvedSecondary(),
+            'adminThemeSecondaryDefault' => AdminThemeQuery::defaultSecondary(),
         ]);
     }
 
@@ -143,9 +145,13 @@ final class SiteAppearanceController
     {
         $actor = app(ActorContext::class);
 
-        $this->updateAdminTheme->handle(new UpdateAdminThemeCommand($request->string('accent')->toString(), $actor->staffId->value));
+        $this->updateAdminTheme->handle(new UpdateAdminThemeCommand(
+            accent: $request->string('accent')->toString(),
+            updatedByStaffId: $actor->staffId->value,
+            secondary: $request->filled('secondary') ? $request->string('secondary')->toString() : null,
+        ));
 
-        $this->flashSuccess('Admin theme colour saved');
+        $this->flashSuccess('Admin theme colours saved');
 
         return redirect()->back();
     }
@@ -154,9 +160,9 @@ final class SiteAppearanceController
     {
         $actor = app(ActorContext::class);
 
-        $this->updateAdminTheme->handle(new UpdateAdminThemeCommand(null, $actor->staffId->value));
+        $this->updateAdminTheme->handle(new UpdateAdminThemeCommand(null, $actor->staffId->value, null));
 
-        $this->flashSuccess('Admin theme colour reset to the default');
+        $this->flashSuccess('Admin theme colours reset to the default');
 
         return redirect()->back();
     }

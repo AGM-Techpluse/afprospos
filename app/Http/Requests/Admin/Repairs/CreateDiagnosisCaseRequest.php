@@ -30,6 +30,7 @@ final class CreateDiagnosisCaseRequest extends FormRequest
             'walk_in_email' => ['nullable', 'string', 'max:150'],
             'device_model_id' => ['required', 'integer', 'exists:device_models,id'],
             'diagnosis_technician_staff_id' => ['nullable', 'integer', 'exists:staff,id'],
+            'sales_rep_staff_id' => ['nullable', 'integer', 'exists:staff,id'],
             'device_make' => ['required', 'string', 'max:100'],
             'device_model' => ['required', 'string', 'max:150'],
             'reported_issue' => ['nullable', 'string'],

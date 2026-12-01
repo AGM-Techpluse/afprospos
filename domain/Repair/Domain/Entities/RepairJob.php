@@ -202,6 +202,16 @@ final class RepairJob
         $this->technicianStaffId = $technicianStaffId;
     }
 
+    /** Assigns or reassigns the sales rep overseeing this repair job through completion. */
+    public function assignSalesRep(StaffId $salesRepStaffId): void
+    {
+        if (in_array($this->status, ['completed', 'unrepairable', 'expired_cancelled', 'cancelled'], true)) {
+            throw RepairJobIsClosed::forJob($this->id?->value ?? 0, $this->status);
+        }
+
+        $this->salesRepStaffId = $salesRepStaffId;
+    }
+
     public function transferToShop(ShopId $targetShopId): void
     {
         if ($this->shopId->value === $targetShopId->value) {

@@ -21,6 +21,7 @@ final class CreateRepairFromDiagnosisRequest extends FormRequest
             'fault_ids.*' => ['integer', 'exists:diagnosis_case_faults,id'],
             'reopened_from_repair_job_id' => ['nullable', 'integer', 'exists:repair_jobs,id'],
             'repair_technician_staff_id' => ['nullable', 'integer', 'exists:staff,id'],
+            'sales_rep_staff_id' => ['nullable', 'integer', 'exists:staff,id'],
         ];
     }
 }

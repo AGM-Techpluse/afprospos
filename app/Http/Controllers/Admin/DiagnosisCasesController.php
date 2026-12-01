@@ -16,11 +16,13 @@ use Domain\Payments\Application\Commands\InitiatePaymentCommand;
 use Domain\Payments\Application\Contracts\PaymentInitiationService;
 use Domain\Payments\Application\Contracts\PaymentTransactionLookup;
 use Domain\Repair\Application\Commands\AddRevealedFaultCommand;
+use Domain\Repair\Application\Commands\AssignDiagnosisSalesRepCommand;
 use Domain\Repair\Application\Commands\AssignDiagnosisTechnicianCommand;
 use Domain\Repair\Application\Commands\AssignTechnicianCommand;
 use Domain\Repair\Application\Commands\CreateRepairJobCommand;
 use Domain\Repair\Application\Commands\SetDiagnosisFeeCommand;
 use Domain\Repair\Application\Handlers\AddRevealedFaultHandler;
+use Domain\Repair\Application\Handlers\AssignDiagnosisSalesRepHandler;
 use Domain\Repair\Application\Handlers\AssignDiagnosisTechnicianHandler;
 use Domain\Repair\Application\Handlers\AssignTechnicianHandler;
 use Domain\Repair\Application\Handlers\CreateRepairJobHandler;
@@ -63,6 +65,7 @@ final class DiagnosisCasesController
         private readonly AssignTechnicianHandler $assignTechnician,
         private readonly SetDiagnosisFeeHandler $setDiagnosisFee,
         private readonly AssignDiagnosisTechnicianHandler $assignDiagnosisTechnician,
+        private readonly AssignDiagnosisSalesRepHandler $assignDiagnosisSalesRep,
         private readonly AddRevealedFaultHandler $addRevealedFault,
         private readonly PaymentInitiationService $paymentInitiation,
         private readonly PaymentTransactionLookup $paymentLookup,
@@ -182,6 +185,7 @@ final class DiagnosisCasesController
             'deviceCatalog' => $this->deviceCatalog->structure(),
             'commonComponents' => $this->commonComponents->list(),
             'technicians' => $shopId !== null ? $this->technicians($shopId) : [],
+            'salesReps' => $shopId !== null ? $this->salesReps($shopId) : [],
         ]);
     }
 
@@ -196,6 +200,17 @@ final class DiagnosisCasesController
         return response()->json(['technicians' => $this->technicians($shopId)]);
     }
 
+    public function salesRepOptions(Request $request): JsonResponse
+    {
+        $shopId = $request->integer('shop_id');
+        $actor = app(ActorContext::class);
+
+        abort_if($shopId < 1, 422);
+        abort_unless($actor->canAccessShop($shopId), 403);
+
+        return response()->json(['salesReps' => $this->salesReps($shopId)]);
+    }
+
     public function store(CreateDiagnosisCaseRequest $request): RedirectResponse
     {
         $actor = app(ActorContext::class);
@@ -204,6 +219,9 @@ final class DiagnosisCasesController
 
         $technicianId = $request->integer('diagnosis_technician_staff_id') ?: null;
         $this->validateTechnicianForShop($technicianId, $shopId);
+
+        $salesRepId = $request->integer('sales_rep_staff_id') ?: null;
+        $this->validateSalesRepForShop($salesRepId, $shopId);
 
         $walkInName = $request->string('walk_in_name')->toString() ?: null;
         $walkInPhone = $request->string('walk_in_phone')->toString() ?: null;
@@ -222,6 +240,7 @@ final class DiagnosisCasesController
             'walk_in_email' => $walkInEmail,
             'device_model_id' => $request->integer('device_model_id') ?: null,
             'diagnosis_technician_staff_id' => $technicianId,
+            'sales_rep_staff_id' => $salesRepId,
             'created_by_staff_id' => $actor->staffId->value,
             'device_make' => $request->string('device_make')->toString(),
             'device_model' => $request->string('device_model')->toString(),
@@ -271,6 +290,7 @@ final class DiagnosisCasesController
             'diagnosisCase' => $this->detail($case, $actor),
             'shop' => $this->shops->find($case->shop_id),
             'technicians' => $this->technicians($case->shop_id),
+            'salesReps' => $this->salesReps($case->shop_id),
             'relatedRepairs' => $this->relatedRepairs($case->id),
         ]);
     }
@@ -294,6 +314,30 @@ final class DiagnosisCasesController
         }
 
         $this->flashSuccess('Diagnosis technician assigned');
+
+        return redirect()->back();
+    }
+
+    public function assignSalesRep(Request $request, int $diagnosisCase): RedirectResponse
+    {
+        $request->validate(['sales_rep_staff_id' => ['required', 'integer', 'exists:staff,id']]);
+        $actor = app(ActorContext::class);
+        $case = DiagnosisCaseRecord::query()->findOrFail($diagnosisCase);
+        abort_unless($actor->canAccessShop($case->shop_id), 403);
+        $salesRepId = $request->integer('sales_rep_staff_id');
+        $this->validateSalesRepForShop($salesRepId, $case->shop_id);
+
+        try {
+            $this->assignDiagnosisSalesRep->handle(new AssignDiagnosisSalesRepCommand(
+                diagnosisCaseId: $diagnosisCase,
+                salesRepStaffId: $salesRepId,
+                assignedByStaffId: $actor->staffId->value,
+            ));
+        } catch (DomainException $exception) {
+            throw ValidationException::withMessages(['sales_rep_staff_id' => $exception->getMessage()]);
+        }
+
+        $this->flashSuccess('Sales rep assigned');
 
         return redirect()->back();
     }
@@ -417,6 +461,14 @@ final class DiagnosisCasesController
             $this->validateTechnicianForShop($repairTechnicianId, $case->shop_id, 'repair_technician_staff_id');
         }
 
+        $salesRepId = $request->exists('sales_rep_staff_id')
+            ? ($request->integer('sales_rep_staff_id') ?: null)
+            : $case->sales_rep_staff_id;
+
+        if ($request->exists('sales_rep_staff_id')) {
+            $this->validateSalesRepForShop($salesRepId, $case->shop_id);
+        }
+
         $repairId = $this->createRepairJob->handle(new CreateRepairJobCommand(
             shopId: $case->shop_id,
             customerId: $case->customer_id,
@@ -433,7 +485,7 @@ final class DiagnosisCasesController
             labourChargeMinor: null,
             createdByStaffId: $actor->staffId->value,
             deviceModelId: $case->device_model_id,
-            salesRepStaffId: $case->created_by_staff_id ?? $actor->staffId->value,
+            salesRepStaffId: $salesRepId,
             diagnosisTechnicianStaffId: $case->diagnosis_technician_staff_id,
         ));
 
@@ -564,9 +616,9 @@ final class DiagnosisCasesController
             'device_lock_value' => $canViewDeviceLock ? $case->device_lock_value : null,
             'device_lock_visible_to_you' => $canViewDeviceLock,
             'diagnosis_technician_staff_id' => $case->diagnosis_technician_staff_id,
-            'created_by_staff_id' => $case->created_by_staff_id,
-            'sales_rep_name' => $case->created_by_staff_id !== null
-                ? StaffRecord::query()->whereKey($case->created_by_staff_id)->value('name')
+            'sales_rep_staff_id' => $case->sales_rep_staff_id,
+            'sales_rep_name' => $case->sales_rep_staff_id !== null
+                ? StaffRecord::query()->whereKey($case->sales_rep_staff_id)->value('name')
                 : null,
             'diagnosis_notes' => $case->diagnosis_notes,
             'diagnosis_fee_minor' => $case->diagnosis_fee_minor,
@@ -620,6 +672,19 @@ final class DiagnosisCasesController
         return $this->staff->paginate(search: null, status: 'active', role: 'Technician', page: 1, perPage: 100, shopId: $shopId)['data'];
     }
 
+    /** @return array<int, array{id:int, name:string}> */
+    private function salesReps(int $shopId): array
+    {
+        return $this->staff->paginate(
+            search: null,
+            status: 'active',
+            role: (string) config('afprospos.sales_rep_role_name', 'Sales Rep'),
+            page: 1,
+            perPage: 100,
+            shopId: $shopId,
+        )['data'];
+    }
+
     private function validateTechnicianForShop(?int $technicianId, int $shopId, string $errorField = 'diagnosis_technician_staff_id'): void
     {
         if ($technicianId === null) {
@@ -633,6 +698,23 @@ final class DiagnosisCasesController
         if (! $isAvailable) {
             throw ValidationException::withMessages([
                 $errorField => 'Select an active technician assigned to this shop.',
+            ]);
+        }
+    }
+
+    private function validateSalesRepForShop(?int $salesRepId, int $shopId, string $errorField = 'sales_rep_staff_id'): void
+    {
+        if ($salesRepId === null) {
+            return;
+        }
+
+        $isAvailable = collect($this->salesReps($shopId))->contains(
+            static fn (array $salesRep): bool => $salesRep['id'] === $salesRepId,
+        );
+
+        if (! $isAvailable) {
+            throw ValidationException::withMessages([
+                $errorField => 'Select an active sales rep assigned to this shop.',
             ]);
         }
     }
